@@ -164,7 +164,7 @@ final class ProjectTabs {
     return !b.isEmpty() && release.matcher(b).find();
   }
 
-  private static Pattern releasePattern() {
+  static Pattern releasePattern() {
     String re = AdvancedSettings.getString("branch.tab.release.regex");
     if (re.isBlank()) return null;
     try {
@@ -199,6 +199,7 @@ final class ProjectTabs {
     if (terminal(k)) return true;
     if (ProjectManager.getInstance().getOpenProjects().length < 2) return false; // one window: Cmd+[ stays Back, Cmd+1 Project
     if (digit(k)) return true;
+    if (attention(k)) return true;
     for (String id : KeymapManager.getInstance().getActiveKeymap().getActionIds(KeyStroke.getKeyStrokeForEvent(k))) {
       if (!id.startsWith("BranchTab.")) continue;
       AnAction a = ActionManager.getInstance().getAction(id);
@@ -242,6 +243,36 @@ final class ProjectTabs {
     k.consume();
     if (i != cur) focus(tabs.get(i).project());
     return true;
+  }
+
+  /**
+   * Cmd+' = the tab that has waited longest for input (❓), else the one with the oldest unseen finish (●). The tab on
+   * screen is skipped; with no such tab the key is left alone.
+   */
+  private static boolean attention(KeyEvent k) {
+    if (k.getKeyCode() != KeyEvent.VK_QUOTE) return false;
+    int mods = k.getModifiersEx() & (InputEvent.CTRL_DOWN_MASK | InputEvent.META_DOWN_MASK | InputEvent.ALT_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
+    if (mods != InputEvent.META_DOWN_MASK) return false;
+    Project target = next(ProjectManager.getInstance().getOpenProjects(), activeProject());
+    if (target == null) return false;
+    k.consume();
+    focus(target);
+    return true;
+  }
+
+  static Project next(Project[] open, Project current) {
+    Project best = null;
+    long bestT = Long.MAX_VALUE;
+    for (Project o : open) {
+      long t = o == current || o.isDisposed() ? 0 : BranchTitleInfoProvider.waitingSince(o);
+      if (t > 0 && t < bestT) { best = o; bestT = t; }
+    }
+    if (best != null) return best;
+    for (Project o : open) {
+      long t = o == current || o.isDisposed() ? 0 : BranchTitleInfoProvider.unseenSince(o);
+      if (t > 0 && t < bestT) { best = o; bestT = t; }
+    }
+    return best;
   }
 
   /** Cmd+T shows the terminal, or hides it when it already has focus (instead of Update Project). */

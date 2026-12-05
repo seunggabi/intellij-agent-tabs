@@ -68,8 +68,11 @@ final class ClaudeSessions {
     return out;
   }
 
+  /** A session's claude-dashboard state and the epoch second it entered it (0 when not given). */
+  record DashState(String state, long since) {}
+
   /** claude-dashboard's per-session state (tmux option @claude_state, set by `claude-dashboard hook`) by session path. */
-  private static volatile java.util.Map<String, String> states = java.util.Map.of();
+  private static volatile java.util.Map<String, DashState> states = java.util.Map.of();
 
   /** Re-reads every tmux session's @claude_state; run every 2 s off the EDT. */
   static void refreshStates() {
@@ -79,10 +82,10 @@ final class ClaudeSessions {
       Process p = new ProcessBuilder(tmux, "list-sessions", "-F", "#{session_path}\t#{@claude_state}").redirectErrorStream(true).start();
       String text = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
       if (!p.waitFor(3, TimeUnit.SECONDS) || p.exitValue() != 0) { states = java.util.Map.of(); return; }
-      java.util.Map<String, String> m = new java.util.HashMap<>();
+      java.util.Map<String, DashState> m = new java.util.HashMap<>();
       for (String line : text.split("\n")) {
         String[] f = line.split("\t", 2);
-        if (f.length == 2 && !f[1].isEmpty()) m.merge(f[0], f[1].split(":", 2)[0], (x, y) -> rank(x) >= rank(y) ? x : y);
+        if (f.length == 2 && !f[1].isEmpty()) m.merge(f[0], parseState(f[1].trim()), ClaudeSessions::stronger);
       }
       states = m;
     } catch (IOException e) {
@@ -90,6 +93,24 @@ final class ClaudeSessions {
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
     }
+  }
+
+  /** `waiting:1765000000` → (waiting, 1765000000); a missing or bad epoch is 0. */
+  static DashState parseState(String v) {
+    String[] f = v.split(":", 2);
+    long since = 0;
+    if (f.length == 2) {
+      try { since = Long.parseLong(f[1].trim()); } catch (NumberFormatException ignored) { /* no epoch */ }
+    }
+    return new DashState(f[0], since);
+  }
+
+  // Two sessions in one folder: the more urgent state wins; between equals, the one that has been in it longest
+  private static DashState stronger(DashState x, DashState y) {
+    int a = rank(x.state()), b = rank(y.state());
+    if (a != b) return a > b ? x : y;
+    if (x.since() == 0) return y;
+    return y.since() == 0 || x.since() <= y.since() ? x : y;
   }
 
   private static int rank(String st) {
@@ -100,10 +121,74 @@ final class ClaudeSessions {
   static String dashboardStatus(String basePath) {
     if (basePath == null) return null;
     for (String path : variants(basePath)) {
-      String st = states.get(path);
-      if (st != null) return "waiting".equals(st) ? "❓" : "active".equals(st) ? "⏳" : "✓";
+      DashState d = states.get(path);
+      if (d != null) return "waiting".equals(d.state()) ? "❓" : "active".equals(d.state()) ? "⏳" : "✓";
     }
     return null;
+  }
+
+  /** Epoch seconds since claude-dashboard reports the project as waiting for input; 0 when not waiting or unknown. */
+  static long waitingSince(String basePath) {
+    if (basePath == null) return 0;
+    for (String path : variants(basePath)) {
+      DashState d = states.get(path);
+      if (d != null) return "waiting".equals(d.state()) ? d.since() : 0;
+    }
+    return 0;
+  }
+
+  private static final Pattern LIMIT = Pattern.compile("\"(five_hour|seven_day)\"\\s*:\\s*\\{([^}]*)}");
+  private static final Pattern USED = Pattern.compile("\"used_percentage\"\\s*:\\s*([0-9.]+)");
+  private static final Pattern RESETS = Pattern.compile("\"resets_at\"\\s*:\\s*([0-9]+)");
+
+  /**
+   * Claude Code plan limits from the newest statusLine stdin the HUD cached (~/.claude/hud/cache/stdin.&lt;session&gt;.json):
+   * "5h 34% (resets 2h10m) · 7d 53% (resets 3d4h)"; empty when there is no such file or field. Off the EDT.
+   */
+  static String rateLimits() {
+    Path dir = Path.of(System.getProperty("user.home"), ".claude", "hud", "cache");
+    if (!Files.isDirectory(dir)) return "";
+    Optional<Path> newest;
+    try (Stream<Path> s = Files.list(dir)) {
+      newest = s.filter(f -> { String n = f.getFileName().toString(); return n.startsWith("stdin.") && n.endsWith(".json"); })
+          .max(Comparator.comparingLong(f -> f.toFile().lastModified()));
+    } catch (IOException e) {
+      return "";
+    }
+    if (newest.isEmpty()) return "";
+    try {
+      return rateLimits(Files.readString(newest.get()), System.currentTimeMillis() / 1000);
+    } catch (IOException | RuntimeException e) {
+      return "";
+    }
+  }
+
+  static String rateLimits(String json, long nowSec) {
+    int i = json.indexOf("\"rate_limits\"");
+    if (i < 0) return "";
+    List<String> parts = new ArrayList<>();
+    Matcher m = LIMIT.matcher(json);
+    m.region(i, json.length());
+    while (m.find() && parts.size() < 2) {
+      Matcher u = USED.matcher(m.group(2)), r = RESETS.matcher(m.group(2));
+      if (!u.find()) continue;
+      String part = ("five_hour".equals(m.group(1)) ? "5h " : "7d ") + Math.round(Double.parseDouble(u.group(1))) + "%";
+      if (r.find()) {
+        long left = Long.parseLong(r.group(1)) - nowSec;
+        if (left <= 0) continue; // the window has rolled over since the HUD cached it: the percentage is stale
+        part += " (resets " + duration(left) + ")";
+      }
+      parts.add(part);
+    }
+    return String.join(" · ", parts);
+  }
+
+  /** 45s, 7m, 2h10m, 3d4h. */
+  static String duration(long sec) {
+    if (sec < 60) return Math.max(sec, 0) + "s";
+    if (sec < 3600) return sec / 60 + "m";
+    if (sec < 86400) return sec / 3600 + "h" + (sec % 3600 / 60 > 0 ? sec % 3600 / 60 + "m" : "");
+    return sec / 86400 + "d" + (sec % 86400 / 3600 > 0 ? sec % 86400 / 3600 + "h" : "");
   }
 
   static Info info(String basePath, List<String[]> panes) {
