@@ -24,14 +24,24 @@ public final class AgentStarter implements ProjectActivity {
 
   // Open project: run it right away when claude-dashboard is installed (setting, on by default)
   @Override public Object execute(Project p, Continuation<? super Unit> c) {
-    // Never on its own in a project the user has not trusted: the agent would run its hooks and settings. Only in a git
-    // repository: agents work on one, and this keeps it out of the IDE's own welcome project (~/IdeaProjects/IdeaHome)
+    // Never on its own in a project the user has not trusted: the agent would run its hooks and settings. Never in the
+    // IDE's own welcome project (~/IdeaProjects/IdeaHome). Otherwise in a git repository, or in any folder that already
+    // has a claude-dashboard session (reattach after a restart); tmux is asked last, so git projects never spawn it
     if (AdvancedSettings.getBoolean("branch.tab.agent.autostart") && dashboard() != null
-        && BranchTitleInfoProvider.gitRepo(p.getBasePath())
         && com.intellij.ide.trustedProjects.TrustedProjects.isProjectTrusted(p)) {
-      ApplicationManager.getApplication().invokeLater(() -> start(p), p.getDisposed());
+      String base = p.getBasePath();
+      boolean home = BranchTitleInfoProvider.home(p);
+      boolean git = BranchTitleInfoProvider.gitRepo(base);
+      if (autostart(git, home, !home && !git && ClaudeSessions.sessionExists(base))) {
+        ApplicationManager.getApplication().invokeLater(() -> start(p), p.getDisposed());
+      }
     }
     return Unit.INSTANCE;
+  }
+
+  /** Autostart in a git repository or where a claude-dashboard session already runs, never in the welcome project. */
+  static boolean autostart(boolean gitRepo, boolean home, boolean sessionExists) {
+    return !home && (gitRepo || sessionExists);
   }
 
   static String dashboard() {

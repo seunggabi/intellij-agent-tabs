@@ -143,6 +143,38 @@ final class ClaudeSessions {
     return null;
   }
 
+  /** claude-dashboard names its tmux sessions with this prefix (cd-&lt;name or path&gt;). */
+  static final String SESSION_PREFIX = "cd-";
+
+  /**
+   * Whether a claude-dashboard tmux session runs in the project folder (any state, also none yet): one-shot
+   * `tmux list-sessions`, off the EDT. False without tmux or on any error.
+   */
+  static boolean sessionExists(String basePath) {
+    String tmux = tmux();
+    if (tmux == null || basePath == null) return false;
+    try {
+      Process p = new ProcessBuilder(tmux, "list-sessions", "-F", "#{session_name}\t#{session_path}").redirectErrorStream(true).start();
+      String text = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+      if (!p.waitFor(3, TimeUnit.SECONDS) || p.exitValue() != 0) return false;
+      return hasSession(text, variants(basePath));
+    } catch (IOException e) {
+      return false;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
+    }
+  }
+
+  /** `tmux list-sessions -F '#{session_name}\t#{session_path}'` output has a claude-dashboard session at one of paths. */
+  static boolean hasSession(String text, Set<String> paths) {
+    for (String line : text.split("\n")) {
+      String[] f = line.split("\t", 2);
+      if (f.length == 2 && f[0].startsWith(SESSION_PREFIX) && paths.contains(f[1].trim())) return true;
+    }
+    return false;
+  }
+
   /** Epoch seconds since claude-dashboard reports the project as waiting for input; 0 when not waiting or unknown. */
   static long waitingSince(String basePath) {
     DashState d = find(states, basePath);
