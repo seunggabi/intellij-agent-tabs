@@ -1,7 +1,7 @@
 <idea-plugin>
   <id>seunggabi.agent-tabs</id>
   <name>Agent Tabs</name>
-  <version>1.0.1</version>
+  <version>1.1.0</version>
   <vendor url="https://github.com/seunggabi/intellij-branch-tab-title">seunggabi</vendor>
   <idea-version since-build="253"/>
   <description><![CDATA[
@@ -12,6 +12,7 @@
       <li>Branch is read from <code>.git/HEAD</code> (worktrees supported).</li>
       <li>Shorten branch names with your own regex: Settings → Advanced Settings → Branch Title.</li>
       <li>⏳ appears while any terminal tab of the project has a title starting with ⏳ (set it from your shell, see README).</li>
+      <li>Codex CLI, Gemini CLI and OpenCode: their hooks can report ⏳ / ❓ / ✓ through hooks/agent-tab-state.sh (see README).</li>
       <li>● and a macOS notification when a background project's terminal goes from ⏳ to ✓ (an agent finished).</li>
       <li>Release-branch projects are moved behind the others in the macOS window tab bar.</li>
       <li>⌃⌘L or the right Project Tabs tool window: every tab with branch, status, Claude Code model and context, open editors and terminals; /compact a tab’s Claude session (tmux); close editors of idle tabs while their terminals keep running.</li>
@@ -20,7 +21,7 @@
       <li>Browser-style tab switching: ⌘1…⌘8, ⌘9 = last, ⌃⌘→ / ⌃⌘← (or ⌃⌘] / ⌃⌘[) = next / previous, ⌃⌘J = next finished (●) tab.</li>
     </ul>
   ]]></description>
-  <change-notes><![CDATA[1.0.1 — the Start Agent terminal tab no longer uses a deprecated terminal API (Plugin Verifier clean on 2025.3 and 2026.3); same behaviour.<br>1.0.0 — renamed to Agent Tabs (new plugin id seunggabi.agent-tabs; uninstall Branch Tab Title). Same features as 0.4.0.<br>0.4.1 — this plugin moved to Agent Tabs (https://github.com/seunggabi/intellij-agent-tabs); a one-time notification links to it.<br>0.4.0 — one-click setup (install claude-dashboard, run its setup, open windows as tabs) and a getting-started notification; hibernate idle projects (💤, wake from Project Tabs or the ❓ notification); optional auto close editors of idle tabs (off by default).<br>0.3.0 — Cmd+' jumps to the tab waiting longest (❓, else oldest ●); panel shows how long ❓ has waited, PR number and CI per tab (also in the title), and the Claude 5h / 7d rate limits.<br>0.2.0 — release-branch tabs sort to the back; ⌘1…⌘9, ⌃⌘] / ⌃⌘[ tab switching; ● and notification when a background terminal finishes.<br>0.1.2 — no internal API: title is set on the project frame.<br>0.1.1 — fix: title kept updating only on the first value on macOS; poller now starts per project.<br>0.1.0 — first release.]]></change-notes>
+  <change-notes><![CDATA[1.1.0 — ⏳ / ❓ / ✓ for Codex CLI, Gemini CLI and OpenCode: hooks/agent-tab-state.sh sets the same tmux state as claude-dashboard (or the terminal title outside tmux); config snippets in the README. Unit tests (./build.sh test) run in CI.<br>1.0.1 — the Start Agent terminal tab no longer uses a deprecated terminal API (Plugin Verifier clean on 2025.3 and 2026.3); same behaviour.<br>1.0.0 — renamed to Agent Tabs (new plugin id seunggabi.agent-tabs; uninstall Branch Tab Title). Same features as 0.4.0.<br>0.4.1 — this plugin moved to Agent Tabs (https://github.com/seunggabi/intellij-agent-tabs); a one-time notification links to it.<br>0.4.0 — one-click setup (install claude-dashboard, run its setup, open windows as tabs) and a getting-started notification; hibernate idle projects (💤, wake from Project Tabs or the ❓ notification); optional auto close editors of idle tabs (off by default).<br>0.3.0 — Cmd+' jumps to the tab waiting longest (❓, else oldest ●); panel shows how long ❓ has waited, PR number and CI per tab (also in the title), and the Claude 5h / 7d rate limits.<br>0.2.0 — release-branch tabs sort to the back; ⌘1…⌘9, ⌃⌘] / ⌃⌘[ tab switching; ● and notification when a background terminal finishes.<br>0.1.2 — no internal API: title is set on the project frame.<br>0.1.1 — fix: title kept updating only on the first value on macOS; poller now starts per project.<br>0.1.0 — first release.]]></change-notes>
   <depends>com.intellij.modules.platform</depends>
   <depends optional="true" config-file="branch-title-terminal.xml">org.jetbrains.plugins.terminal</depends>
   <extensions defaultExtensionNs="com.intellij">

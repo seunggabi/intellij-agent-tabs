@@ -74,7 +74,7 @@ All projects share one IDE heap; these free it without stopping agents:
 
 If agents run under [`claude-dashboard`](https://github.com/seunggabi/claude-dashboard), the plugin reads its per-session state (tmux `@claude_state`) — no terminal title setup needed. Run `claude-dashboard setup` (it registers its hooks in `~/.claude/settings.json`: `UserPromptSubmit`/`PostToolUse` → active, `PermissionRequest` and `Notification` (`elicitation_dialog`) → waiting, `Stop`/`SessionEnd` → idle).
 
-active → ⏳, waiting → ❓, idle → ✓. Without claude-dashboard, use terminal titles:
+active → ⏳, waiting → ❓, idle → ✓. Codex, Gemini CLI and OpenCode can set the same state: see [Other agents](#other-agents-codex-gemini-cli-opencode). Without claude-dashboard, use terminal titles:
 
 ## Terminal status (⏳/✓)
 
@@ -102,12 +102,95 @@ set -g set-titles-string "#T"
 
 4. Claude Code — its own title does not change while working, so turn it off and set ⏳/❓/✓ from hooks (`~/.claude/settings.json`: `"env": {"CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1"}`, `UserPromptSubmit` and `PostToolUse` → busy, `Notification` → wait (❓: a permission prompt or a question), `Stop` → idle). See [`hooks/claude-tab-title.sh`](hooks/claude-tab-title.sh).
 
+## Other agents (Codex, Gemini CLI, OpenCode)
+
+[`hooks/agent-tab-state.sh`](hooks/agent-tab-state.sh) `active|waiting|idle` gives any agent with hooks the same ⏳ / ❓ / ✓: inside tmux it sets the session's `@claude_state` (what claude-dashboard sets for Claude Code), outside tmux it sets the terminal title. It prints nothing and always exits 0. Copy it somewhere stable (e.g. `~/.local/bin/agent-tab-state.sh`) and point the agent at it; replace `/path/` below.
+
+Status: the script was tested in tmux (the plugin reads the value it writes). The configs below were checked against each agent's published docs and package (Codex 0.174.0, Gemini CLI 0.72.0, OpenCode 1.19.6) but **not yet run end to end** — please open an issue if one does not work.
+
+**Codex CLI** (`~/.codex/config.toml`; hooks are on by default, and Codex asks you to trust new or changed hooks once at startup):
+
+```toml
+[[hooks.UserPromptSubmit]]
+[[hooks.UserPromptSubmit.hooks]]
+type = "command"
+command = "/path/agent-tab-state.sh active >/dev/null 2>&1"
+
+[[hooks.PermissionRequest]]
+[[hooks.PermissionRequest.hooks]]
+type = "command"
+command = "/path/agent-tab-state.sh waiting >/dev/null 2>&1"
+
+[[hooks.PostToolUse]]
+[[hooks.PostToolUse.hooks]]
+type = "command"
+command = "/path/agent-tab-state.sh active >/dev/null 2>&1"
+
+[[hooks.Stop]]
+[[hooks.Stop.hooks]]
+type = "command"
+command = "/path/agent-tab-state.sh idle >/dev/null 2>&1"
+
+[[hooks.Interrupt]]
+[[hooks.Interrupt.hooks]]
+type = "command"
+command = "/path/agent-tab-state.sh idle >/dev/null 2>&1"
+```
+
+Older Codex without hooks: `notify = ["/path/agent-tab-state.sh", "idle"]` (top level of `config.toml`) only reports a finished turn (✓). `PermissionRequest` fires only when an approval is needed (not in full-auto modes); questions without an approval may not show ❓.
+
+**Gemini CLI** (`~/.gemini/settings.json`; hooks are on by default — `hooksConfig.enabled`; keep `>/dev/null 2>&1`, since Gemini shows any hook output in the chat):
+
+```json
+{
+  "hooks": {
+    "BeforeAgent":  [{ "hooks": [{ "name": "tab-active",  "type": "command", "command": "/path/agent-tab-state.sh active >/dev/null 2>&1" }] }],
+    "Notification": [{ "hooks": [{ "name": "tab-waiting", "type": "command", "command": "/path/agent-tab-state.sh waiting >/dev/null 2>&1" }] }],
+    "AfterTool":    [{ "hooks": [{ "name": "tab-resume",  "type": "command", "command": "/path/agent-tab-state.sh active >/dev/null 2>&1" }] }],
+    "AfterAgent":   [{ "hooks": [{ "name": "tab-idle",    "type": "command", "command": "/path/agent-tab-state.sh idle >/dev/null 2>&1" }] }]
+  }
+}
+```
+
+`Notification` fires when a tool waits for your confirmation (`ToolPermission`).
+
+**OpenCode** (a plugin file, `~/.config/opencode/plugins/agent-tab-state.js`):
+
+```js
+const S = "/path/agent-tab-state.sh"
+export const AgentTabState = async ({ $ }) => {
+  const set = (s) => $`${S} ${s}`.quiet().nothrow()
+  return {
+    "chat.message": async () => { await set("active") },
+    event: async ({ event }) => {
+      switch (event.type) {
+        case "session.status": {
+          const t = event.properties?.status?.type // busy | idle | retry
+          if (t === "busy" || t === "retry") await set("active")
+          else if (t === "idle") await set("idle")
+          break
+        }
+        case "session.idle": await set("idle"); break
+        case "permission.asked":
+        case "question.asked": await set("waiting"); break
+        case "permission.replied":
+        case "question.replied":
+        case "question.rejected": await set("active"); break
+      }
+    },
+  }
+}
+```
+
+Any other CLI: call the script from its hooks, or start the agent with `agent-tab-state.sh active; <agent>; agent-tab-state.sh idle`. Several agents in one project folder, each in its own tmux session: the more urgent state wins (❓ > ⏳ > ✓).
+
 ## Build
 
 Compiles against the installed IntelliJ (2025.3+) — no Gradle.
 
 ```bash
 ./build.sh install
+./build.sh test   # JUnit 5 unit tests (downloads the JUnit console launcher once)
 ```
 
 ## Notes
@@ -122,7 +205,7 @@ Score: fit for "many projects, each with an agent, inside a JetBrains IDE" (subj
 
 | Tool | Form | Keeps your IDE | Worktree required | Agent state shown | Agents | Install | Score |
 |---|---|---|---|---|---|---|---|
-| **Agent Tabs** + [claude-dashboard](https://github.com/seunggabi/claude-dashboard) | IntelliJ plugin + tmux TUI | Yes, works inside it | No | ⏳ working / ❓ waiting / ✓ done on each tab | Claude Code (state via hooks); any CLI via a ⏳ terminal title | Marketplace (under review) or GitHub release; `brew install seunggabi/tap/claude-dashboard` | 8 |
+| **Agent Tabs** + [claude-dashboard](https://github.com/seunggabi/claude-dashboard) | IntelliJ plugin + tmux TUI | Yes, works inside it | No | ⏳ working / ❓ waiting / ✓ done on each tab | Claude Code (state via hooks); Codex, Gemini CLI, OpenCode via `hooks/agent-tab-state.sh` (configs unverified end to end); any CLI via a ⏳ terminal title | Marketplace (under review) or GitHub release; `brew install seunggabi/tap/claude-dashboard` | 8 |
 | [Air in IDEs](https://www.jetbrains.com/air/ides/) (JetBrains, EAP) | JetBrains IDE plugin | Yes, works inside it | No (local by default; worktree and cloud are options) | ? | Codex, Junie, ACP agents; Claude Code via a terminal tab | Bundled in 2026.3; Marketplace for 2026.2 | 6 |
 | [herdr](https://github.com/herdrdev/herdr) | Terminal workspace (TUI) | Runs next to it, in any terminal | No | working / blocked / idle on each pane | Claude Code, Codex, Cursor, OpenCode, Grok, and more | `brew install herdr` | 6 |
 | [Orca](https://github.com/stablyai/orca) | Desktop app (macOS/Windows/Linux) + mobile | Separate app | Yes, a worktree per task | "Needs you" list + notifications | Claude Code, Codex, and other CLI agents | `brew install --cask stablyai/orca/orca` | 5 |
