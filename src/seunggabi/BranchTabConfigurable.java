@@ -27,6 +27,10 @@ import java.util.regex.PatternSyntaxException;
 public final class BranchTabConfigurable implements Configurable {
   private final Map<String, JCheckBox> flags = new LinkedHashMap<>();
   private final Map<String, JTextField> texts = new LinkedHashMap<>();
+  private final Map<String, JTextField> ints = new LinkedHashMap<>();
+  // macOS `defaults`, not an Advanced Setting: read when the page opens, written only when changed
+  private final JCheckBox tabs = new JCheckBox("Open new project windows as tabs (macOS, restart needed)");
+  private boolean tabsNow;
 
   @Override public String getDisplayName() {
     return "Branch Tab Title";
@@ -49,6 +53,17 @@ public final class BranchTabConfigurable implements Configurable {
     root.add(text("branch.tab.agent.command", "Start Agent without claude-dashboard", "e.g. claude"));
     root.add(flag("branch.tab.pr", "PR number and CI (#123 ✓ / ⏳ / ✗) per tab via gh, every 60 s (trusted projects only)"));
     root.add(flag("branch.tab.notify", "● and macOS notification when a background terminal goes ⏳ → ✓"));
+    tabs.setAlignmentX(Component.LEFT_ALIGNMENT);
+    root.add(tabs);
+    root.add(Box.createVerticalStrut(8));
+    JLabel memory = new JLabel("Memory");
+    memory.setAlignmentX(Component.LEFT_ALIGNMENT);
+    root.add(memory);
+    root.add(flag("branch.tab.autoclose", "Close editors of tabs left alone (keeps unsaved and pinned files, terminals and agents)"));
+    root.add(number("branch.tab.autoclose.minutes", "After (minutes)"));
+    root.add(flag("branch.tab.hibernate", "Hibernate idle projects: close the window, keep its tmux Claude session, wake from Project Tabs (💤)"));
+    root.add(indent(flag("branch.tab.hibernate.release", "Only projects on a release branch")));
+    root.add(number("branch.tab.hibernate.minutes", "Idle for (minutes)"));
     JPanel outer = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
     outer.add(root);
     reset();
@@ -81,7 +96,20 @@ public final class BranchTabConfigurable implements Configurable {
     return row;
   }
 
+  private JComponent number(String id, String label) {
+    JTextField f = new JTextField(5);
+    ints.put(id, f);
+    JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+    row.setBorder(BorderFactory.createEmptyBorder(0, 24, 0, 0));
+    row.add(new JLabel(label));
+    row.add(f);
+    row.setAlignmentX(Component.LEFT_ALIGNMENT);
+    return row;
+  }
+
   @Override public boolean isModified() {
+    if (tabs.isSelected() != tabsNow) return true;
+    for (var e : ints.entrySet()) if (!e.getValue().getText().trim().equals(Integer.toString(AdvancedSettings.getInt(e.getKey())))) return true;
     for (var e : flags.entrySet()) if (e.getValue().isSelected() != AdvancedSettings.getBoolean(e.getKey())) return true;
     for (var e : texts.entrySet()) if (!e.getValue().getText().equals(AdvancedSettings.getString(e.getKey()))) return true;
     return false;
@@ -95,6 +123,18 @@ public final class BranchTabConfigurable implements Configurable {
         throw new ConfigurationException("Invalid regex: " + e.getDescription(), getDisplayName());
       }
     }
+    for (var e : ints.entrySet()) {
+      try {
+        if (Integer.parseInt(e.getValue().getText().trim()) < 1) throw new NumberFormatException();
+      } catch (NumberFormatException x) {
+        throw new ConfigurationException("Minutes must be a whole number of 1 or more", getDisplayName());
+      }
+    }
+    ints.forEach((id, f) -> AdvancedSettings.setInt(id, Integer.parseInt(f.getText().trim())));
+    if (tabs.isSelected() != tabsNow) {
+      Setup.setTabbing(tabs.isSelected());
+      tabsNow = tabs.isSelected();
+    }
     flags.forEach((id, c) -> AdvancedSettings.setBoolean(id, c.isSelected()));
     texts.forEach((id, f) -> AdvancedSettings.setString(id, f.getText()));
   }
@@ -102,6 +142,9 @@ public final class BranchTabConfigurable implements Configurable {
   @Override public void reset() {
     flags.forEach((id, c) -> c.setSelected(AdvancedSettings.getBoolean(id)));
     texts.forEach((id, f) -> f.setText(AdvancedSettings.getString(id)));
+    ints.forEach((id, f) -> f.setText(Integer.toString(AdvancedSettings.getInt(id))));
+    tabsNow = Setup.tabbing();
+    tabs.setSelected(tabsNow);
   }
 
   /** Find Action → "Branch Tab Title Settings" opens this page directly. */

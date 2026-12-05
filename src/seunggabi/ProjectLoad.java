@@ -54,7 +54,12 @@ final class ProjectLoad {
   static final String TOOL_WINDOW = "Project Tabs";
 
   record Row(Project project, String branch, String status, String pr, int editors, int terminals, long lastActive,
-             boolean release, ClaudeSessions.Info claude) {}
+             boolean release, ClaudeSessions.Info claude, String path, String name, boolean asleep) {
+    /** Selection key that survives reloads: the project, or the folder of a hibernated one. */
+    Object key() {
+      return project != null ? project : path;
+    }
+  }
 
   private ProjectLoad() {}
 
@@ -89,7 +94,17 @@ final class ProjectLoad {
       if (waiting > 0) st += " " + ClaudeSessions.duration((System.currentTimeMillis() - waiting) / 1000); // ❓ 3m
       if (DumbService.getInstance(p).isDumb()) st += " idx";
       out.add(new Row(p, b, st, BranchTitleInfoProvider.pr(p).label(), editors(p), terminals(p), BranchTitleInfoProvider.lastActive(p),
-          release != null && !b.isEmpty() && release.matcher(b).find(), claude.getOrDefault(p, ClaudeSessions.Info.NONE)));
+          release != null && !b.isEmpty() && release.matcher(b).find(), claude.getOrDefault(p, ClaudeSessions.Info.NONE),
+          p.getBasePath(), p.getName(), false));
+    }
+    // Hibernated (💤): closed windows whose folder is remembered; their tmux Claude session may still run
+    Set<String> openPaths = new HashSet<>();
+    for (Row r : out) openPaths.add(r.path());
+    for (String path : Hibernate.hibernated()) {
+      if (openPaths.contains(path)) continue;
+      String st = ClaudeSessions.dashboardStatus(path);
+      out.add(new Row(null, BranchTitleInfoProvider.branch(path), "💤" + (st == null ? "" : " " + st), "", 0, 0, 0, false,
+          ClaudeSessions.Info.NONE, path, Hibernate.name(path), true));
     }
     return out;
   }
@@ -167,7 +182,7 @@ final class ProjectLoad {
       table.addMouseListener(new MouseAdapter() {
         @Override public void mouseClicked(MouseEvent ev) {
           int r = table.rowAtPoint(ev.getPoint());
-          if (ev.getClickCount() == 2 && r >= 0) ProjectTabs.focus(rows.get(r).project());
+          if (ev.getClickCount() == 2 && r >= 0 && r < rows.size()) open(rows.get(r));
         }
       });
       // Wraps in a narrow side panel instead of hiding buttons
@@ -182,6 +197,9 @@ final class ProjectLoad {
       buttons.add(button("Copy Handoff", this::copyHandoff));
       buttons.add(button("Close Editors", this::closeEditors));
       buttons.add(button("Select Release", this::selectRelease));
+      buttons.add(button("Hibernate", this::hibernate));
+      buttons.add(button("Wake", this::wake));
+      buttons.add(button("Plugins…", () -> new PluginUsage.Dialog(project).show()));
       JPanel top = new JPanel();
       top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
       top.add(heapLabel);
@@ -189,7 +207,7 @@ final class ProjectLoad {
       JPanel p = new JPanel(new BorderLayout(0, 4));
       p.add(top, BorderLayout.NORTH);
       p.add(new JScrollPane(table), BorderLayout.CENTER);
-      JLabel hint = new JLabel("Double-click: open tab · Close Editors keeps terminals and agents running");
+      JLabel hint = new JLabel("Double-click: open tab or wake 💤 · Close Editors and Hibernate keep terminals' tmux sessions and agents running");
       hint.setEnabled(false);
       p.add(hint, BorderLayout.SOUTH);
       root = p;
@@ -208,8 +226,30 @@ final class ProjectLoad {
 
     private List<Project> selected() {
       List<Project> out = new ArrayList<>();
-      for (int r : table.getSelectedRows()) if (r < rows.size()) out.add(rows.get(r).project());
+      for (int r : table.getSelectedRows()) if (r < rows.size() && rows.get(r).project() != null) out.add(rows.get(r).project());
       return out;
+    }
+
+    private List<Row> selectedRows() {
+      List<Row> out = new ArrayList<>();
+      for (int r : table.getSelectedRows()) if (r < rows.size()) out.add(rows.get(r));
+      return out;
+    }
+
+    private static void open(Row r) {
+      if (r.asleep()) Hibernate.wake(r.path());
+      else if (r.project() != null) ProjectTabs.focus(r.project());
+    }
+
+    private void hibernate() {
+      List<String> skipped = new ArrayList<>();
+      for (Project p : selected()) if (!Hibernate.hibernate(p)) skipped.add(p.getName());
+      if (!skipped.isEmpty()) Messages.showInfoMessage(project, "Not hibernated, unsaved changes: " + String.join(", ", skipped), "Hibernate");
+      refresh();
+    }
+
+    private void wake() {
+      for (Row r : selectedRows()) if (r.asleep()) Hibernate.wake(r.path());
     }
 
     private void refresh() {
@@ -219,7 +259,7 @@ final class ProjectLoad {
       // Transcripts and tmux are read off the EDT, then merged in on the next paint
       reading = true;
       Map<Project, String> paths = new HashMap<>();
-      for (Row r : rows) paths.put(r.project(), r.project().getBasePath());
+      for (Row r : rows) if (r.project() != null) paths.put(r.project(), r.project().getBasePath());
       ApplicationManager.getApplication().executeOnPooledThread(() -> {
         List<String[]> panes = ClaudeSessions.panes();
         Map<Project, ClaudeSessions.Info> next = new HashMap<>();
@@ -236,16 +276,17 @@ final class ProjectLoad {
 
     // Keep the selection by project across reloads; the order follows the tab bar
     private void show(List<Row> next) {
-      Set<Project> keep = new HashSet<>(selected());
+      Set<Object> keep = new HashSet<>();
+      for (Row r : selectedRows()) keep.add(r.key());
       rows = next;
       heapLabel.setText(limits.isEmpty() ? heap() : heap() + "  ·  " + limits);
       model.fireTableDataChanged();
-      for (int i = 0; i < rows.size(); i++) if (keep.contains(rows.get(i).project())) table.addRowSelectionInterval(i, i);
+      for (int i = 0; i < rows.size(); i++) if (keep.contains(rows.get(i).key())) table.addRowSelectionInterval(i, i);
     }
 
     private void go() {
-      List<Project> s = selected();
-      if (!s.isEmpty()) ProjectTabs.focus(s.get(0));
+      List<Row> s = selectedRows();
+      if (!s.isEmpty()) open(s.get(0));
     }
 
     // Terminal plugin is optional: without it there is nowhere to run the agent
@@ -331,7 +372,7 @@ final class ProjectLoad {
         if (r >= rows.size()) continue;
         String pane = rows.get(r).claude().pane();
         if (pane.isEmpty()) continue;
-        names.add(rows.get(r).project().getName());
+        names.add(rows.get(r).name());
         panes.add(pane);
       }
       if (panes.isEmpty()) {
@@ -376,15 +417,15 @@ final class ProjectLoad {
         Row x = rows.get(r);
         return switch (c) {
           case 0 -> r + 1;
-          case 1 -> x.project().getName() + (x.project() == project ? " ◀" : "");
+          case 1 -> x.name() + (x.project() == project ? " ◀" : "");
           case 2 -> x.branch();
           case 3 -> x.status();
           case 4 -> x.pr();
           case 5 -> claude(x.claude());
           case 6 -> x.claude().in() + x.claude().out() == 0 ? ""
               : ClaudeSessions.tokens(x.claude().in()) + "/" + ClaudeSessions.tokens(x.claude().out());
-          case 7 -> x.editors() + "/" + x.terminals();
-          default -> ago(x.lastActive());
+          case 7 -> x.asleep() ? "" : x.editors() + "/" + x.terminals();
+          default -> x.asleep() ? "💤" : ago(x.lastActive());
         };
       }
     }

@@ -31,6 +31,7 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
     String branch = "";
     boolean unseen;
     long lastActive;
+    final long opened = System.currentTimeMillis(); // idle time counts from here until the frame is first active
     long context; // Claude context of the last turn, read every 30 s
     boolean compactHinted;
     int tick;
@@ -51,6 +52,8 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
     t.start();
     Disposer.register(p, t::stop);
     ProjectTabs.start();
+    Hibernate.start();
+    Hibernate.opened(p);
     return Unit.INSTANCE;
   }
 
@@ -64,6 +67,12 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
   static boolean ready(Project p) {
     State s = p.getUserData(STATE);
     return s != null && !s.status.isEmpty();
+  }
+
+  /** Last time the frame was active, else when the project opened: what idle checks count from. */
+  static long idleSince(Project p) {
+    State s = p.getUserData(STATE);
+    return s == null ? System.currentTimeMillis() : Math.max(s.lastActive, s.opened);
   }
 
   static long lastActive(Project p) {
@@ -111,6 +120,7 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
     } else s.waitingSince = 0;
     s.status = st;
     if (s.tick % 30 == 0) checkContext(p, s, st);
+    if (s.tick % 60 == 59) Hibernate.minute(p, f.isActive(), Math.max(s.lastActive, s.opened));
     checkPr(p, s, b);
     s.tick++;
     String suffix = b.isEmpty() || !AdvancedSettings.getBoolean("branch.title.enabled") ? "" : " — " + (s.unseen ? "● " : "") + st + " " + alias(b) + s.pr.suffix() + load(p);
@@ -226,8 +236,12 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
 
   // Read HEAD directly to avoid a git4idea dependency. In a worktree `.git` is a `gitdir: …` file
   static String branch(Project p) {
+    return branch(p.getBasePath());
+  }
+
+  static String branch(String basePath) {
     try {
-      Path git = Path.of(p.getBasePath(), ".git");
+      Path git = Path.of(basePath, ".git");
       if (Files.isRegularFile(git)) {
         String s = Files.readString(git).trim();
         if (s.startsWith("gitdir:")) git = git.getParent().resolve(s.substring(7).trim());

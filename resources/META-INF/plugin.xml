@@ -1,7 +1,7 @@
 <idea-plugin>
   <id>seunggabi.branch-title</id>
   <name>Branch Tab Title</name>
-  <version>0.3.0</version>
+  <version>0.4.0</version>
   <vendor url="https://github.com/seunggabi/intellij-branch-tab-title">seunggabi</vendor>
   <idea-version since-build="253"/>
   <description><![CDATA[
@@ -14,14 +14,17 @@
       <li>● and a macOS notification when a background project's terminal goes from ⏳ to ✓ (an agent finished).</li>
       <li>Release-branch projects are moved behind the others in the macOS window tab bar.</li>
       <li>⌃⌘L or the right Project Tabs tool window: every tab with branch, status, Claude Code model and context, open editors and terminals; /compact a tab’s Claude session (tmux); close editors of idle tabs while their terminals keep running.</li>
+      <li>One-click setup: notifications install claude-dashboard (Homebrew) and run its hook setup in a terminal tab; a settings checkbox opens new project windows as macOS tabs.</li>
+      <li>Less memory: hibernate idle projects (window closed, tmux Claude session kept, 💤 in Project Tabs, wake on click or when the agent asks for input), auto close editors of tabs left alone, and a Plugin Usage dialog that shows when each plugin was last used and disables / restores the unused ones.</li>
       <li>Browser-style tab switching: ⌘1…⌘8, ⌘9 = last, ⌃⌘→ / ⌃⌘← (or ⌃⌘] / ⌃⌘[) = next / previous, ⌃⌘J = next finished (●) tab.</li>
     </ul>
   ]]></description>
-  <change-notes><![CDATA[0.3.0 — Cmd+' jumps to the tab waiting longest (❓, else oldest ●); panel shows how long ❓ has waited, PR number and CI per tab (also in the title), and the Claude 5h / 7d rate limits.<br>0.2.0 — release-branch tabs sort to the back; ⌘1…⌘9, ⌃⌘] / ⌃⌘[ tab switching; ● and notification when a background terminal finishes.<br>0.1.2 — no internal API: title is set on the project frame.<br>0.1.1 — fix: title kept updating only on the first value on macOS; poller now starts per project.<br>0.1.0 — first release.]]></change-notes>
+  <change-notes><![CDATA[0.4.0 — one-click setup (install claude-dashboard, run its setup, open windows as tabs) and a getting-started notification; hibernate idle projects (💤, wake from Project Tabs or the ❓ notification); auto close editors of idle tabs; Plugin Usage dialog to disable / restore unused plugins.<br>0.3.0 — Cmd+' jumps to the tab waiting longest (❓, else oldest ●); panel shows how long ❓ has waited, PR number and CI per tab (also in the title), and the Claude 5h / 7d rate limits.<br>0.2.0 — release-branch tabs sort to the back; ⌘1…⌘9, ⌃⌘] / ⌃⌘[ tab switching; ● and notification when a background terminal finishes.<br>0.1.2 — no internal API: title is set on the project frame.<br>0.1.1 — fix: title kept updating only on the first value on macOS; poller now starts per project.<br>0.1.0 — first release.]]></change-notes>
   <depends>com.intellij.modules.platform</depends>
   <depends optional="true" config-file="branch-title-terminal.xml">org.jetbrains.plugins.terminal</depends>
   <extensions defaultExtensionNs="com.intellij">
     <postStartupActivity implementation="seunggabi.BranchTitleInfoProvider"/>
+    <postStartupActivity implementation="seunggabi.Setup"/>
     <toolWindow id="Project Tabs" anchor="bottom" icon="AllIcons.Actions.ListFiles" factoryClass="seunggabi.ProjectLoad$Factory"/>
     <applicationConfigurable parentId="tools" instance="seunggabi.BranchTabConfigurable" id="seunggabi.branch.tab" displayName="Branch Tab Title"/>
     <advancedSetting id="branch.title.enabled" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
@@ -38,9 +41,26 @@
     <advancedSetting id="branch.tab.compact.threshold" default="150" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.tab.pr" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.tab.notify" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
+    <advancedSetting id="branch.tab.autoclose" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
+    <advancedSetting id="branch.tab.autoclose.minutes" default="60" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
+    <advancedSetting id="branch.tab.hibernate" default="false" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
+    <advancedSetting id="branch.tab.hibernate.release" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
+    <advancedSetting id="branch.tab.hibernate.minutes" default="30" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <actionPromoter implementation="seunggabi.ProjectTabActions$Promoter"/>
   </extensions>
+  <applicationListeners>
+    <listener class="seunggabi.PluginUsage$Actions" topic="com.intellij.openapi.actionSystem.ex.AnActionListener"/>
+  </applicationListeners>
+  <projectListeners>
+    <listener class="seunggabi.PluginUsage$ToolWindows" topic="com.intellij.openapi.wm.ex.ToolWindowManagerListener"/>
+  </projectListeners>
   <actions>
+    <action id="BranchTab.HibernateIdle" class="seunggabi.Hibernate$HibernateIdle" text="Hibernate Idle Projects Now"
+            description="Close idle project windows now (thresholds from settings); their tmux Claude sessions keep running"/>
+    <action id="BranchTab.Wake" class="seunggabi.Hibernate$Wake" text="Wake Hibernated Projects"
+            description="Open every hibernated (💤) project again"/>
+    <action id="BranchTab.Plugins" class="seunggabi.PluginUsage$Show" text="Plugin Usage…"
+            description="When each plugin was last used; disable unused ones and restore them later"/>
     <action id="BranchTab.Load" class="seunggabi.ProjectLoad$Show" text="Project Tabs Manager"
             description="Show or hide the Project Tabs tool window">
     </action>
