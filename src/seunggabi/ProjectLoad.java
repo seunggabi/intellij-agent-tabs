@@ -9,7 +9,9 @@ import com.intellij.openapi.options.advanced.AdvancedSettings;
 import com.intellij.openapi.project.DumbAware;
 import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.project.DumbService;
+import com.intellij.ide.util.PropertiesComponent;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.wm.ToolWindowAnchor;
 import com.intellij.openapi.ui.Messages;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.vfs.VirtualFile;
@@ -125,6 +127,12 @@ final class ProjectLoad {
 
   public static final class Factory implements ToolWindowFactory, DumbAware {
     @Override public void createToolWindowContent(Project project, ToolWindow tw) {
+      // Projects that met an earlier build keep the right-side placement it had; move them to the bottom once
+      PropertiesComponent props = PropertiesComponent.getInstance(project);
+      if (!props.getBoolean("branch.tab.panel.bottom")) {
+        props.setValue("branch.tab.panel.bottom", true);
+        if (tw.getAnchor() != ToolWindowAnchor.BOTTOM) tw.setAnchor(ToolWindowAnchor.BOTTOM, null);
+      }
       Panel panel = new Panel(project, tw);
       Content c = ContentFactory.getInstance().createContent(panel.root, "", false);
       tw.getContentManager().addContent(c);

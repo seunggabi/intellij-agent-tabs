@@ -205,12 +205,13 @@ final class ProjectTabs {
   }
 
   /**
-   * Cmd+1..8 = n-th tab, Cmd+9 = last, Cmd+0 = tab manager, taken before the tool window keys (Cmd+1 = Project) and the terminal. With one
+   * Cmd+1..8 = n-th tab, Cmd+9 = last, Cmd+0 = tab manager, Cmd+[ / ] = previous / next, taken before the tool window keys (Cmd+1 = Project) and the terminal. With one
    * project window, or no such tab, the key is left alone so the tool window shortcut still works.
    */
   private static boolean digit(KeyEvent k) {
     int code = k.getKeyCode();
-    if (code < KeyEvent.VK_0 || code > KeyEvent.VK_9) return false;
+    boolean bracket = code == KeyEvent.VK_OPEN_BRACKET || code == KeyEvent.VK_CLOSE_BRACKET;
+    if ((code < KeyEvent.VK_0 || code > KeyEvent.VK_9) && !bracket) return false;
     int mods = k.getModifiersEx() & (InputEvent.CTRL_DOWN_MASK | InputEvent.META_DOWN_MASK | InputEvent.ALT_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
     if (mods != InputEvent.META_DOWN_MASK) return false;
     Project[] open = ProjectManager.getInstance().getOpenProjects();
@@ -227,10 +228,13 @@ final class ProjectTabs {
     }
     List<Tab> tabs = tabs(p);
     if (tabs.size() < 2) return false;
-    int i = code == KeyEvent.VK_9 ? tabs.size() - 1 : code - KeyEvent.VK_1;
+    int cur = current(tabs, p);
+    int i = code == KeyEvent.VK_OPEN_BRACKET ? (Math.max(cur, 0) - 1 + tabs.size()) % tabs.size()
+        : code == KeyEvent.VK_CLOSE_BRACKET ? (cur + 1) % tabs.size()
+        : code == KeyEvent.VK_9 ? tabs.size() - 1 : code - KeyEvent.VK_1;
     if (i >= tabs.size()) return false;
     k.consume();
-    if (i != current(tabs, p)) focus(tabs.get(i).project());
+    if (i != cur) focus(tabs.get(i).project());
     return true;
   }
 
