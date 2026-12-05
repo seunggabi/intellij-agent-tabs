@@ -44,7 +44,7 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 /**
- * Tab manager (bottom tool window "Project Tabs", Cmd+0 / Ctrl+Cmd+L). All projects share one JVM heap, so there is no
+ * Tab manager (bottom tool window "Project Tabs", Cmd+0). All projects share one JVM heap, so there is no
  * per-project byte count: open editors and terminals are what a project adds, and closing its editors frees the most
  * without touching terminals. Claude Code model and context come from its transcripts; /compact goes through tmux.
  */
@@ -101,7 +101,7 @@ final class ProjectLoad {
     return s < 60 ? "now" : s < 3600 ? (s / 60) + "m" : (s / 3600) + "h";
   }
 
-  /** Cmd+0 (with 2+ project windows, see ProjectTabs.digit) or Ctrl+Cmd+L: show the tab manager, or hide it when it is already active. */
+  /** Cmd+0 (with 2+ project windows, see ProjectTabs.digit): show the tab manager, or hide it when it is already active. */
   public static final class Show extends DumbAwareAction {
     @Override public ActionUpdateThread getActionUpdateThread() {
       return ActionUpdateThread.EDT;

@@ -41,7 +41,6 @@
   <actions>
     <action id="BranchTab.Load" class="seunggabi.ProjectLoad$Show" text="Project Tabs Manager"
             description="Show or hide the Project Tabs tool window">
-      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta L"/>
     </action>
     <action id="BranchTab.Resort" class="seunggabi.ProjectTabActions$Resort" text="Re-sort Project Tabs"
             description="Sort tabs now; otherwise they are sorted only when a tab opens, closes or changes between release and active"/>
@@ -74,11 +73,9 @@
       <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 9"/>
     </action>
     <action id="BranchTab.Next" class="seunggabi.ProjectTabActions$Next" text="Next Project Tab">
-      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta RIGHT"/>
       <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta CLOSE_BRACKET"/>
     </action>
     <action id="BranchTab.Previous" class="seunggabi.ProjectTabActions$Previous" text="Previous Project Tab">
-      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta LEFT"/>
       <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta OPEN_BRACKET"/>
     </action>
     <action id="BranchTab.NextFinished" class="seunggabi.ProjectTabActions$NextFinished" text="Go to Next Finished Project Tab"
