@@ -83,7 +83,6 @@
     </action>
     <action id="BranchTab.NextFinished" class="seunggabi.ProjectTabActions$NextFinished" text="Go to Next Finished Project Tab"
             description="Next project whose terminal went from ⏳ to ✓ while in the background (●)">
-      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta J"/>
     </action>
   </actions>
 </idea-plugin>
