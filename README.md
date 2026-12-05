@@ -17,6 +17,8 @@ Pairs with [claude-dashboard](https://github.com/seunggabi/claude-dashboard) (`b
 d ✓ release          a ⏳ feature/PROJ-123_add-login
 ```
 
+![Agent Tabs demo](docs/demo.gif)
+
 ![Project tabs showing the branch and terminal status](docs/tabs.png)
 
 - Branch: read from `.git/HEAD` (worktrees supported), refreshed every second
