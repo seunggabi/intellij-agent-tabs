@@ -12,7 +12,7 @@ import com.intellij.openapi.project.Project;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Browser-style tab switching: Cmd+1..8 = n-th tab, Cmd+9 = last, Ctrl+Cmd+] / [ = next / previous. */
+/** Browser-style tab switching: Cmd+1..8 = n-th tab, Cmd+9 = last, Ctrl+Cmd+→ / ← (or ] / [) = next / previous. */
 public abstract class ProjectTabActions extends DumbAwareAction {
   /** Index to switch to, or -1. */
   abstract int target(int current, int size);
@@ -25,9 +25,7 @@ public abstract class ProjectTabActions extends DumbAwareAction {
   @Override public void update(AnActionEvent e) {
     Project p = e.getProject();
     List<ProjectTabs.Tab> tabs = p == null || !AdvancedSettings.getBoolean("branch.tab.shortcuts") ? List.of() : ProjectTabs.tabs(p);
-    int cur = -1;
-    for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).project() == p) cur = i;
-    int i = tabs.size() > 1 ? target(cur, tabs.size()) : -1;
+    int i = tabs.size() > 1 ? target(ProjectTabs.current(tabs, p), tabs.size()) : -1;
     e.getPresentation().setEnabled(i >= 0 && i < tabs.size());
   }
 
@@ -35,8 +33,7 @@ public abstract class ProjectTabActions extends DumbAwareAction {
     Project p = e.getProject();
     if (p == null) return;
     List<ProjectTabs.Tab> tabs = ProjectTabs.tabs(p);
-    int cur = -1;
-    for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).project() == p) cur = i;
+    int cur = ProjectTabs.current(tabs, p);
     int i = target(cur, tabs.size());
     if (i >= 0 && i < tabs.size() && i != cur) ProjectTabs.focus(tabs.get(i).project());
   }
@@ -88,8 +85,7 @@ public abstract class ProjectTabActions extends DumbAwareAction {
 
     private static int pick(Project p) {
       List<ProjectTabs.Tab> tabs = ProjectTabs.tabs(p);
-      int cur = 0;
-      for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).project() == p) cur = i;
+      int cur = Math.max(0, ProjectTabs.current(tabs, p));
       for (int k = 1; k < tabs.size(); k++) {
         int i = (cur + k) % tabs.size();
         if (BranchTitleInfoProvider.unseen(tabs.get(i).project())) return i;

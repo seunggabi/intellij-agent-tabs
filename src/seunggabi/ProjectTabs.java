@@ -6,6 +6,7 @@ import com.intellij.openapi.options.advanced.AdvancedSettings;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.util.SystemInfo;
+import com.intellij.openapi.wm.IdeFocusManager;
 import com.intellij.openapi.wm.IdeFrame;
 import com.intellij.openapi.wm.WindowManager;
 import com.intellij.ui.mac.foundation.Foundation;
@@ -13,6 +14,7 @@ import com.intellij.ui.mac.foundation.ID;
 import com.intellij.ui.mac.foundation.MacUtil;
 
 import javax.swing.JFrame;
+import java.awt.Component;
 import javax.swing.Timer;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -138,13 +140,33 @@ final class ProjectTabs {
     }
   }
 
+  /**
+   * Index of the tab on screen. The action's project lags right after a switch (the data context still points at the
+   * previous frame), so prefer the active frame, then the tab group's selected window.
+   */
+  static int current(List<Tab> tabs, Project fallback) {
+    for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).frame().isActive()) return i;
+    if (!tabs.isEmpty() && tabs.get(0).window() != null) {
+      ID group = Foundation.invoke(tabs.get(0).window(), "tabGroup");
+      if (group != null && !ID.NIL.equals(group)) {
+        ID sel = Foundation.invoke(group, "selectedWindow");
+        for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).window().equals(sel)) return i;
+      }
+    }
+    for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).project() == fallback) return i;
+    return -1;
+  }
+
   /** Brings the project's window (its tab, when merged) to the front. */
   static void focus(Project p) {
     JFrame f = WindowManager.getInstance().getFrame(p);
     if (f == null) return;
     if ((f.getExtendedState() & JFrame.ICONIFIED) != 0) f.setExtendedState(f.getExtendedState() & ~JFrame.ICONIFIED);
     f.toFront();
-    f.requestFocus();
+    // Put keyboard focus back where it was in that window, so the next shortcut goes there and not to the old tab
+    IdeFocusManager fm = IdeFocusManager.getInstance(p);
+    Component c = fm.getLastFocusedFor(f);
+    fm.requestFocus(c != null ? c : f.getRootPane(), true);
   }
 
   // addTabbedWindow:ordered: moves a window that is already in the group; the selected tab is restored after

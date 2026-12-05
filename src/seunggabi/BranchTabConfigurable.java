@@ -43,7 +43,7 @@ public final class BranchTabConfigurable implements Configurable {
     root.add(indent(flag("branch.tab.sort.by.name", "By name inside each half (off = keep opening order)")));
     root.add(text("branch.tab.release.regex", "Release branch regex", "e.g. ^(release|main)([/-].*)?$"));
     root.add(Box.createVerticalStrut(8));
-    root.add(flag("branch.tab.shortcuts", "Tab shortcuts: ⌘1…⌘8, ⌘9 last, ⌃⌘] / ⌃⌘[ next / previous, ⌃⌘J next finished"));
+    root.add(flag("branch.tab.shortcuts", "Tab shortcuts: ⌘1…⌘8, ⌘9 last, ⌃⌘→ / ⌃⌘← next / previous, ⌃⌘J next finished"));
     root.add(flag("branch.tab.notify", "● and macOS notification when a background terminal goes ⏳ → ✓"));
     JPanel outer = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
     outer.add(root);
