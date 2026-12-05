@@ -264,7 +264,10 @@ final class ProjectTabs {
    */
   private static boolean keymap(KeyEvent k) {
     if (Shortcuts.typesChar(k.getModifiersEx(), k.getKeyChar(), k.getKeyCode())) return false;
-    for (String id : KeymapManager.getInstance().getActiveKeymap().getActionIds(KeyStroke.getKeyStrokeForEvent(k))) {
+    String[] ids = KeymapManager.getInstance().getActiveKeymap().getActionIds(KeyStroke.getKeyStrokeForEvent(k));
+    // A key the keymap also gives to another action (a user binding, a plugin) stays with the IDE
+    if (!Shortcuts.ours(java.util.List.of(ids))) return false;
+    for (String id : ids) {
       if (!id.startsWith("BranchTab.")) continue;
       AnAction a = ActionManager.getInstance().getAction(id);
       if (a == null) continue;
@@ -378,8 +381,9 @@ final class ProjectTabs {
   static void focus(Project p) {
     JFrame f = WindowManager.getInstance().getFrame(p);
     if (f == null) return;
-    // Windows/Linux: a separate window; the IDE's own helper works around the OS refusing toFront from the background
-    if (!SystemInfo.isMac) com.intellij.ide.impl.ProjectUtil.focusProjectWindow(p, false);
+    // Windows/Linux: a separate window. Always user initiated (key, panel, notification click), so the IDE's helper may
+    // take focus even when the IDE is in the background
+    if (!SystemInfo.isMac) com.intellij.ide.impl.ProjectUtil.focusProjectWindow(p, true);
     if ((f.getExtendedState() & JFrame.ICONIFIED) != 0) f.setExtendedState(f.getExtendedState() & ~JFrame.ICONIFIED);
     f.toFront();
     // Put keyboard focus back where it was in that window, so the next shortcut goes there and not to the old tab

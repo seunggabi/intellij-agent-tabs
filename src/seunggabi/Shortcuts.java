@@ -60,6 +60,19 @@ final class Shortcuts {
     };
   }
 
+  /**
+   * True when a key's actions are ours alone: at least one Agent Tabs action, and no other action except the IDE's
+   * Previous / Next Project Window, which do the same job (Ctrl+Alt+[ / ]).
+   */
+  static boolean ours(java.util.List<String> actionIds) {
+    boolean any = false;
+    for (String id : actionIds) {
+      if (id.startsWith("BranchTab.")) any = true;
+      else if (!id.equals("PreviousProjectWindow") && !id.equals("NextProjectWindow")) return false;
+    }
+    return any;
+  }
+
   /** The default keys, for the getting-started notification and the settings page. */
   static String summary(Os os) {
     return switch (os) {

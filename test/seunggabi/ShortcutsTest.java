@@ -68,6 +68,14 @@ class ShortcutsTest {
     assertFalse(Shortcuts.typesChar(CTRL_ALT, (char) 0x10, KeyEvent.VK_P)); // control character
   }
 
+  @Test void keyIsOursOnlyWithoutOtherActions() {
+    assertTrue(Shortcuts.ours(List.of("BranchTab.Tab1")));
+    assertTrue(Shortcuts.ours(List.of("PreviousProjectWindow", "BranchTab.Previous")));
+    assertFalse(Shortcuts.ours(List.of("BranchTab.Tab7", "ShowUsages"))); // Linux keymap: Ctrl+Alt+7
+    assertFalse(Shortcuts.ours(List.of("NextProjectWindow")));
+    assertFalse(Shortcuts.ours(List.of()));
+  }
+
   @Test void summaryNamesEachPlatformsKeys() {
     assertTrue(Shortcuts.summary(Shortcuts.Os.MAC).startsWith("⌘1…⌘8"));
     for (Shortcuts.Os os : List.of(Shortcuts.Os.WINDOWS, Shortcuts.Os.LINUX)) {

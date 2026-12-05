@@ -49,7 +49,7 @@ On Windows and Linux every switching key is a keymap action (Settings → Keymap
 - Ctrl+Alt+0…3, Ctrl+Alt+' and Ctrl+Alt+` are free in all of them. Ctrl+Alt+4…9 are free on Windows but are debugger and usage keys in the Linux keymaps (Show Usages, Quick Evaluate, Attach to Process…), so Linux leaves them unbound: assign Go to Project Tab 4…8 / Last in Keymap if you want them.
 - Ctrl+Alt+[ / ] are the IDE's own Previous / Next Project Window; with two or more windows Agent Tabs takes them for the same job in Agent Tabs order.
 - Ctrl+digit, Alt+digit (tool windows), Ctrl+T and Ctrl+Alt+T (Surround With; a new terminal on Ubuntu) are left alone.
-- The keys are taken before the terminal, as on macOS. A Ctrl+Alt key that types a character (AltGr on Windows, e.g. `[` on a German layout) is left to the editor and terminal.
+- The keys are taken before the terminal, as on macOS. A key is left to the IDE and the terminal when its action has nothing to do (a single window, no 6th window), when another action in your keymap also uses it, or when Ctrl+Alt types a character (AltGr on Windows, e.g. `[` on a German layout).
 
 Status: the Windows/Linux code paths are covered by unit tests (window order, key mapping, AltGr) and the Plugin Verifier, but have **not been tested on a real Windows or Linux machine** yet — please open an issue if something does not work.
 
