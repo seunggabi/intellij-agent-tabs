@@ -82,7 +82,7 @@ final class ClaudeSessions {
       java.util.Map<String, String> m = new java.util.HashMap<>();
       for (String line : text.split("\n")) {
         String[] f = line.split("\t", 2);
-        if (f.length == 2 && !f[1].isEmpty()) m.merge(f[0], f[1], (x, y) -> rank(x) >= rank(y) ? x : y);
+        if (f.length == 2 && !f[1].isEmpty()) m.merge(f[0], f[1].split(":", 2)[0], (x, y) -> rank(x) >= rank(y) ? x : y);
       }
       states = m;
     } catch (IOException e) {
