@@ -47,8 +47,24 @@ For many projects open as tabs, each running an agent in its terminal:
 | Cmd+T | show / hide terminal |
 
 - **Project Tabs panel** (bottom): branch, terminal status (❓ with how long it has waited, e.g. `❓ 3m`), PR number and CI (`#123 ✓` / `⏳` / `✗`, via `gh pr view` every 60 s in trusted projects, not on main/master/release; also ` #123✓` in the title; Settings → `branch.tab.pr`), Claude model, context size, in/out tokens (restart from 0 after `/clear`), editors/terminals, last seen. Buttons: Go, Re-sort, Start Agent, `/compact` (tmux pane), Copy Handoff (a prompt with branch, recent prompts, git status/diff/log to continue the work elsewhere), Close Editors, Select Release. The header shows the IDE heap and, from the Claude Code statusLine cache of the HUD (`~/.claude/hud/cache/stdin.*.json`), the plan limits: `5h 34% (resets 2h10m) · 7d 53% (resets 3d4h)`.
-- **Agent autostart**: if [`claude-dashboard`](https://github.com/seunggabi/claude-dashboard) is installed (`brew install seunggabi/tap/claude-dashboard`), opening a project runs `claude-dashboard new` in a terminal tab.
+- **Agent autostart**: if [`claude-dashboard`](https://github.com/seunggabi/claude-dashboard) is installed (see Setup below), opening a project runs `claude-dashboard new` in a terminal tab.
 - Every feature can be turned off in Settings → Tools → **Branch Tab Title**.
+
+## Setup (one click)
+
+1. Install the plugin and open a project. A **Getting started** notification lists the shortcuts, with **Open settings** and **Open Project Tabs**.
+2. Without claude-dashboard, a notification offers **Install**: a terminal tab runs `brew install seunggabi/tap/claude-dashboard && claude-dashboard setup` (no Homebrew: it opens the claude-dashboard page).
+3. With claude-dashboard but without its hooks in `~/.claude/settings.json`, a notification offers **Run setup** (`claude-dashboard setup` in a terminal tab).
+4. Settings → Tools → **Branch Tab Title** → **Open new project windows as tabs** (macOS; runs `defaults write com.jetbrains.intellij AppleWindowTabbingMode always`, unchecking deletes it). Restart the IDE.
+
+Nothing runs until you click.
+
+## Memory
+
+All projects share one IDE heap; these free it without stopping agents:
+
+- **Hibernate idle projects** (off by default; Settings → Tools → Branch Tab Title): a project window not active for 30 min (by default only on a release branch), whose agent is idle (✓), with nothing unsaved and not the last window, is closed. Its tmux Claude session keeps running (closing the terminal only detaches). Project Tabs lists it after the open ones with 💤, its branch and agent status; double-click, **Go** or **Wake** opens it again. When its agent starts waiting for input (❓) a notification offers **Open**. Buttons **Hibernate** / **Wake** in Project Tabs; Find Action: **Hibernate Idle Projects Now** (uses the thresholds even when the setting is off), **Wake Hibernated Projects**.
+- **Close editors of idle tabs** (off by default — opt in under Settings → Tools; 60 min): editors of a project window left alone are closed once a minute, except files with unsaved changes and pinned tabs. Terminals and agents are untouched.
 
 ## Agent status with claude-dashboard (recommended)
 
