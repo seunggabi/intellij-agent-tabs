@@ -281,15 +281,20 @@ final class ProjectTabs {
     Project best = null;
     long bestT = Long.MAX_VALUE;
     for (Project o : open) {
-      long t = o == current || o.isDisposed() ? 0 : BranchTitleInfoProvider.waitingSince(o);
+      long t = skip(o, current) ? 0 : BranchTitleInfoProvider.waitingSince(o);
       if (t > 0 && t < bestT) { best = o; bestT = t; }
     }
     if (best != null) return best;
     for (Project o : open) {
-      long t = o == current || o.isDisposed() ? 0 : BranchTitleInfoProvider.unseenSince(o);
+      long t = skip(o, current) ? 0 : BranchTitleInfoProvider.unseenSince(o);
       if (t > 0 && t < bestT) { best = o; bestT = t; }
     }
     return best;
+  }
+
+  // The tab on screen and the IDE's own welcome project are never the next one
+  private static boolean skip(Project o, Project current) {
+    return o == current || o.isDisposed() || BranchTitleInfoProvider.home(o);
   }
 
   /** Cmd+T shows the terminal, or hides it when it already has focus (instead of Update Project). */

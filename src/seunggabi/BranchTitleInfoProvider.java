@@ -243,6 +243,27 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
     return st;
   }
 
+  /** A git repository (a `.git` folder, or a worktree's `.git` file) whose HEAD can be read. */
+  static boolean gitRepo(String basePath) {
+    return basePath != null && !branch(basePath).isEmpty();
+  }
+
+  static final String HOME_NAME = "IntelliJ IDEA Home";
+
+  /**
+   * The project the IDE opens on its own when the last window closes (~/IdeaProjects/IdeaHome, "IntelliJ IDEA Home"):
+   * not a git repository and at that path or with that name. Normal projects without git are not this.
+   */
+  static boolean home(String basePath, String name, String userHome) {
+    boolean at = basePath != null && userHome != null
+        && Path.of(basePath).normalize().equals(Path.of(userHome, "IdeaProjects", "IdeaHome").normalize());
+    return (at || HOME_NAME.equals(name)) && !gitRepo(basePath);
+  }
+
+  static boolean home(Project p) {
+    return home(p.getBasePath(), p.getName(), System.getProperty("user.home"));
+  }
+
   // Read HEAD directly to avoid a git4idea dependency. In a worktree `.git` is a `gitdir: …` file
   static String branch(Project p) {
     return branch(p.getBasePath());

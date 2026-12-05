@@ -64,4 +64,41 @@ class BranchTitleInfoProviderTest {
   @Test void noRepositoryIsEmpty(@TempDir Path dir) {
     assertEquals("", BranchTitleInfoProvider.branch(dir.toString()));
   }
+  @Test void gitRepoNeedsReadableHead(@TempDir Path dir) throws Exception {
+    assertFalse(BranchTitleInfoProvider.gitRepo(dir.toString()));
+    assertFalse(BranchTitleInfoProvider.gitRepo(null));
+    Files.createDirectories(dir.resolve(".git"));
+    Files.writeString(dir.resolve(".git/HEAD"), "ref: refs/heads/main\n");
+    assertTrue(BranchTitleInfoProvider.gitRepo(dir.toString()));
+  }
+
+  @Test void gitRepoFollowsWorktreeFile(@TempDir Path dir) throws Exception {
+    Path gitdir = Files.createDirectories(dir.resolve("main/.git/worktrees/wt"));
+    Files.writeString(gitdir.resolve("HEAD"), "ref: refs/heads/x\n");
+    Path wt = Files.createDirectories(dir.resolve("wt"));
+    Files.writeString(wt.resolve(".git"), "gitdir: ../main/.git/worktrees/wt\n");
+    assertTrue(BranchTitleInfoProvider.gitRepo(wt.toString()));
+  }
+
+  @Test void ideaHomeWithoutGitIsHome(@TempDir Path home) throws Exception {
+    Path idea = Files.createDirectories(home.resolve("IdeaProjects/IdeaHome"));
+    assertTrue(BranchTitleInfoProvider.home(idea.toString(), "IdeaHome", home.toString()));
+    assertTrue(BranchTitleInfoProvider.home(idea + "/", "x", home.toString()));
+  }
+
+  @Test void welcomeNameWithoutGitIsHome(@TempDir Path dir) {
+    assertTrue(BranchTitleInfoProvider.home(dir.toString(), "IntelliJ IDEA Home", "/nowhere"));
+  }
+
+  @Test void gitRepoIsNeverHome(@TempDir Path home) throws Exception {
+    Path idea = Files.createDirectories(home.resolve("IdeaProjects/IdeaHome/.git"));
+    Files.writeString(idea.resolve("HEAD"), "ref: refs/heads/main\n");
+    assertFalse(BranchTitleInfoProvider.home(idea.getParent().toString(), "IntelliJ IDEA Home", home.toString()));
+  }
+
+  @Test void otherProjectWithoutGitIsNotHome(@TempDir Path home) throws Exception {
+    Path other = Files.createDirectories(home.resolve("IdeaProjects/scratch"));
+    assertFalse(BranchTitleInfoProvider.home(other.toString(), "scratch", home.toString()));
+    assertFalse(BranchTitleInfoProvider.home(null, "scratch", home.toString()));
+  }
 }

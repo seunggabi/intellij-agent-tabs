@@ -87,7 +87,7 @@ final class ProjectLoad {
     List<Row> out = new ArrayList<>();
     for (ProjectTabs.Tab t : ProjectTabs.tabs(any)) {
       Project p = t.project();
-      if (p.isDisposed()) continue;
+      if (p.isDisposed() || BranchTitleInfoProvider.home(p)) continue; // not the IDE's own welcome project
       String b = BranchTitleInfoProvider.cachedBranch(p);
       String st = BranchTitleInfoProvider.status(p);
       long waiting = "❓".equals(st) ? BranchTitleInfoProvider.waitingSince(p) : 0;
@@ -229,6 +229,12 @@ final class ProjectLoad {
       return out;
     }
 
+    /** Selected projects, else the one this tool window belongs to (unless it is the IDE's welcome project). */
+    private List<Project> targets() {
+      List<Project> s = selected();
+      return !s.isEmpty() || project.isDisposed() || BranchTitleInfoProvider.home(project) ? s : List.of(project);
+    }
+
     private List<Row> selectedRows() {
       List<Row> out = new ArrayList<>();
       for (int r : table.getSelectedRows()) if (r < rows.size()) out.add(rows.get(r));
@@ -291,7 +297,7 @@ final class ProjectLoad {
     // Terminal plugin is optional: without it there is nowhere to run the agent
     private void startAgent() {
       try {
-        for (Project p : selected()) AgentStarter.start(p);
+        for (Project p : targets()) AgentStarter.start(p);
       } catch (NoClassDefFoundError e) {
         Messages.showInfoMessage(project, "The Terminal plugin is disabled.", "Start Agent");
       }
@@ -299,8 +305,9 @@ final class ProjectLoad {
 
     // A prompt to continue the selected tab's work elsewhere: where it is, what changed, what was asked
     private void copyHandoff() {
-      List<Project> s = selected();
-      Project p = s.isEmpty() ? project : s.get(0);
+      List<Project> s = targets();
+      if (s.isEmpty()) return;
+      Project p = s.get(0);
       String path = p.getBasePath(), branch = BranchTitleInfoProvider.cachedBranch(p), name = p.getName();
       ClaudeSessions.Info c = claude.getOrDefault(p, ClaudeSessions.Info.NONE);
       if (path == null) return;
@@ -356,7 +363,7 @@ final class ProjectLoad {
     }
 
     private void closeEditors() {
-      for (Project p : selected()) {
+      for (Project p : targets()) {
         if (p.isDisposed()) continue;
         FileEditorManager fem = FileEditorManager.getInstance(p);
         for (VirtualFile f : fem.getOpenFiles()) fem.closeFile(f);
@@ -367,15 +374,17 @@ final class ProjectLoad {
     // Types /compact into each selected project's tmux pane, after a confirmation naming them
     private void compact() {
       List<String> names = new ArrayList<>(), panes = new ArrayList<>();
-      for (int r : table.getSelectedRows()) {
-        if (r >= rows.size()) continue;
-        String pane = rows.get(r).claude().pane();
+      List<Row> picked = selectedRows();
+      // Nothing selected: this window's own project
+      if (picked.isEmpty()) for (Row r : rows) if (r.project() == project) picked.add(r);
+      for (Row r : picked) {
+        String pane = r.claude().pane();
         if (pane.isEmpty()) continue;
-        names.add(rows.get(r).name());
+        names.add(r.name());
         panes.add(pane);
       }
       if (panes.isEmpty()) {
-        Messages.showInfoMessage(project, "No selected tab has a Claude Code session in tmux.", "/compact");
+        Messages.showInfoMessage(project, "No selected (or current) tab has a Claude Code session in tmux.", "/compact");
         return;
       }
       if (Messages.showYesNoDialog(project, "Send /compact to " + String.join(", ", names) + "?", "/compact", null) != Messages.YES) return;
