@@ -28,6 +28,7 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
     String status = "";
     String branch = "";
     boolean unseen;
+    long lastActive;
   }
 
   private static final Key<State> STATE = Key.create("branch.title.state");
@@ -55,6 +56,11 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
     return s != null && !s.status.isEmpty();
   }
 
+  static long lastActive(Project p) {
+    State s = p.getUserData(STATE);
+    return s == null ? 0 : s.lastActive;
+  }
+
   static boolean unseen(Project p) {
     State s = p.getUserData(STATE);
     return s != null && s.unseen;
@@ -67,10 +73,13 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
     String b = branch(p);
     s.branch = b;
     String st = status(p);
-    if (f.isActive()) s.unseen = false;
+    if (f.isActive()) {
+      s.unseen = false;
+      s.lastActive = System.currentTimeMillis();
+    }
     else if ("⏳".equals(s.status) && "✓".equals(st)) finished(p, s, b);
     s.status = st;
-    String suffix = b.isEmpty() || !AdvancedSettings.getBoolean("branch.title.enabled") ? "" : " — " + (s.unseen ? "● " : "") + st + " " + alias(b);
+    String suffix = b.isEmpty() || !AdvancedSettings.getBoolean("branch.title.enabled") ? "" : " — " + (s.unseen ? "● " : "") + st + " " + alias(b) + load(p);
     String title = f.getTitle() == null ? "" : f.getTitle();
     String base = !s.applied.isEmpty() && title.endsWith(s.applied)
         ? title.substring(0, title.length() - s.applied.length()) : title;
@@ -98,7 +107,14 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
     }
   }
 
-  private static String status(Project p) {
+  // Opt-in: open editor count, the main per-project memory cost that can be freed without stopping terminals
+  private static String load(Project p) {
+    if (!AdvancedSettings.getBoolean("branch.title.load")) return "";
+    int n = ProjectLoad.editors(p);
+    return n == 0 ? "" : " · " + n + "📄";
+  }
+
+  static String status(Project p) {
     ToolWindow tw = ToolWindowManager.getInstance(p).getToolWindow("Terminal");
     if (tw == null) return "✓";
     for (Content c : tw.getContentManager().getContents()) {

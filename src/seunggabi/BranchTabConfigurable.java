@@ -36,6 +36,7 @@ public final class BranchTabConfigurable implements Configurable {
     JPanel root = new JPanel();
     root.setLayout(new BoxLayout(root, BoxLayout.Y_AXIS));
     root.add(flag("branch.title.enabled", "Show ⏳|✓ and branch in the window title"));
+    root.add(indent(flag("branch.title.load", "Add open editor count (· 12📄); ⌃⌘L shows the load of every tab")));
     root.add(text("branch.title.regex", "Branch regex", "empty = full name, e.g. ^feature/([A-Z]+-[0-9]+)_(.+)$"));
     root.add(text("branch.title.replacement", "Replacement", "e.g. $1 $2"));
     root.add(Box.createVerticalStrut(8));

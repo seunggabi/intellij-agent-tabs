@@ -13,6 +13,7 @@
       <li>⏳ appears while any terminal tab of the project has a title starting with ⏳ (set it from your shell, see README).</li>
       <li>● and a macOS notification when a background project's terminal goes from ⏳ to ✓ (an agent finished).</li>
       <li>Release-branch projects are moved behind the others in the macOS window tab bar.</li>
+      <li>⌃⌘L: load per tab (open editors, terminals, modules, indexing, IDE heap) and closing editors of idle tabs while their terminals keep running.</li>
       <li>Browser-style tab switching: ⌘1…⌘8, ⌘9 = last, ⌃⌘→ / ⌃⌘← (or ⌃⌘] / ⌃⌘[) = next / previous, ⌃⌘J = next finished (●) tab.</li>
     </ul>
   ]]></description>
@@ -22,6 +23,7 @@
     <postStartupActivity implementation="seunggabi.BranchTitleInfoProvider"/>
     <applicationConfigurable parentId="tools" instance="seunggabi.BranchTabConfigurable" id="seunggabi.branch.tab" displayName="Branch Tab Title"/>
     <advancedSetting id="branch.title.enabled" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
+    <advancedSetting id="branch.title.load" default="false" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.tab.shortcuts" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.title.regex" default="" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.title.replacement" default="$0" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
@@ -32,6 +34,10 @@
     <actionPromoter implementation="seunggabi.ProjectTabActions$Promoter"/>
   </extensions>
   <actions>
+    <action id="BranchTab.Load" class="seunggabi.ProjectLoad$Show" text="Project Tabs Load"
+            description="Open editors, terminals, modules and indexing per project tab; close editors of idle tabs">
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta L"/>
+    </action>
     <action id="BranchTab.Settings" class="seunggabi.BranchTabConfigurable$Open" text="Branch Tab Title Settings…"/>
     <action id="BranchTab.Tab1" class="seunggabi.ProjectTabActions$Tab1" text="Go to Project Tab 1">
       <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 1"/>
