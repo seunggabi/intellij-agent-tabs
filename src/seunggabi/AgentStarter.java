@@ -6,10 +6,14 @@ import com.intellij.openapi.project.Project;
 import com.intellij.openapi.startup.ProjectActivity;
 import kotlin.Unit;
 import kotlin.coroutines.Continuation;
+import com.intellij.terminal.ui.TerminalWidget;
+import org.jetbrains.plugins.terminal.TerminalTabState;
 import org.jetbrains.plugins.terminal.TerminalToolWindowManager;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Starts the project's Claude Code session in a terminal tab: `claude-dashboard new` (tmux, attaches to the project's
@@ -44,6 +48,16 @@ public final class AgentStarter implements ProjectActivity {
 
   /** A new terminal tab in dir running cmd. Callers outside this class catch NoClassDefFoundError (no terminal plugin). */
   static void run(Project p, String dir, String title, String cmd) {
-    TerminalToolWindowManager.getInstance(p).createShellWidget(dir, title, true, false).sendCommandToExecute(cmd);
+    // createNewSession(runner, state) is what the deprecated createShellWidget delegates to (same tab, focused); it returns
+    // no widget, but registers it synchronously, so the new one is the widget that was not there before
+    TerminalToolWindowManager m = TerminalToolWindowManager.getInstance(p);
+    TerminalTabState state = new TerminalTabState();
+    state.myTabName = title;
+    state.myWorkingDirectory = dir;
+    Set<TerminalWidget> before = new HashSet<>(m.getTerminalWidgets());
+    m.createNewSession(m.getTerminalRunner(), state);
+    for (TerminalWidget w : m.getTerminalWidgets()) {
+      if (!before.contains(w)) w.sendCommandToExecute(cmd);
+    }
   }
 }
