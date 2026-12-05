@@ -121,7 +121,7 @@ final class ProjectLoad {
     return s < 60 ? "now" : s < 3600 ? (s / 60) + "m" : (s / 3600) + "h";
   }
 
-  /** Cmd+0 (with 2+ project windows, see ProjectTabs.digit): show the tab manager, or hide it when it is already active. */
+  /** Cmd+0 (with 2+ project windows, see ProjectTabs.digit; Ctrl+Alt+0 on Windows/Linux): show the tab manager, or hide it when it is already active. */
   public static final class Show extends DumbAwareAction {
     @Override public ActionUpdateThread getActionUpdateThread() {
       return ActionUpdateThread.EDT;
@@ -340,9 +340,16 @@ final class ProjectLoad {
       if (!body.isBlank()) b.append('\n').append(title).append(":\n```\n").append(body.strip()).append("\n```\n");
     }
 
+    // /usr/bin/git on macOS and Linux; Git for Windows from PATH
+    private static String gitExe() {
+      if (!com.intellij.openapi.util.SystemInfo.isWindows) return "/usr/bin/git";
+      String g = Setup.onPath("git", System.getenv("PATH"), true);
+      return g != null ? g : "git";
+    }
+
     private static String git(String dir, String... args) {
       // The repository's own config must not run anything: no fsmonitor, hooks, external diff or textconv
-      List<String> cmd = new ArrayList<>(List.of("/usr/bin/git", "-C", dir, "-c", "core.fsmonitor=false",
+      List<String> cmd = new ArrayList<>(List.of(gitExe(), "-C", dir, "-c", "core.fsmonitor=false",
           "-c", "core.hooksPath=/dev/null", "-c", "diff.external=", "-c", "core.pager=cat", "-c", "log.showSignature=false"));
       cmd.addAll(List.of(args));
       try {

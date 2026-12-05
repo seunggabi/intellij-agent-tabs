@@ -12,7 +12,10 @@ import com.intellij.openapi.project.Project;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Browser-style tab switching: Cmd+1..8 = n-th tab, Cmd+9 = last (see ProjectTabs.digit), Cmd+] / [ = next / previous. */
+/**
+ * Browser-style tab switching: Cmd+1..8 = n-th tab, Cmd+9 = last (see ProjectTabs.digit), Cmd+] / [ = next / previous.
+ * Windows/Linux: the same in window order, Ctrl+Alt+… from the keymap (ProjectTabs.keymap).
+ */
 public abstract class ProjectTabActions extends DumbAwareAction {
   /** Index to switch to, or -1. */
   abstract int target(int current, int size);
@@ -91,6 +94,41 @@ public abstract class ProjectTabActions extends DumbAwareAction {
         if (BranchTitleInfoProvider.unseen(tabs.get(i).project())) return i;
       }
       return -1;
+    }
+  }
+
+  /** The project waiting longest for input (❓), else the oldest unseen finish (●); Cmd+' on macOS (ProjectTabs.attention). */
+  public static final class Attention extends DumbAwareAction {
+    @Override public ActionUpdateThread getActionUpdateThread() {
+      return ActionUpdateThread.EDT;
+    }
+
+    @Override public void update(AnActionEvent e) {
+      e.getPresentation().setEnabled(AdvancedSettings.getBoolean("branch.tab.shortcuts") && target() != null);
+    }
+
+    @Override public void actionPerformed(AnActionEvent e) {
+      Project p = target();
+      if (p != null) ProjectTabs.focus(p);
+    }
+
+    private static Project target() {
+      return ProjectTabs.next(com.intellij.openapi.project.ProjectManager.getInstance().getOpenProjects(), ProjectTabs.activeProject());
+    }
+  }
+
+  /** Shows the terminal, or hides it when it already has focus; Cmd+T on macOS (ProjectTabs.terminal). */
+  public static final class Terminal extends DumbAwareAction {
+    @Override public ActionUpdateThread getActionUpdateThread() {
+      return ActionUpdateThread.EDT;
+    }
+
+    @Override public void update(AnActionEvent e) {
+      e.getPresentation().setEnabled(ProjectTabs.terminalWindow(e.getProject()) != null);
+    }
+
+    @Override public void actionPerformed(AnActionEvent e) {
+      ProjectTabs.toggleTerminal(e.getProject());
     }
   }
 

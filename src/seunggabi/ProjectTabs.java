@@ -36,7 +36,11 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
-/** Project windows in tab-bar order, and moving release-branch projects behind the rest when merged into macOS tabs. */
+/**
+ * Project windows in tab-bar order, and moving release-branch projects behind the rest when merged into macOS tabs. On
+ * Windows and Linux there are no window tabs: each project is its own window, numbered in the same order (release
+ * branches last, by name), and switching brings that window to the front.
+ */
 final class ProjectTabs {
   record Tab(Project project, JFrame frame, ID window) {}
 
@@ -79,8 +83,12 @@ final class ProjectTabs {
     return all;
   }
 
-  /** Tabs of the window group `p` is in, in tab-bar order; every project window when it is not in a tab group. */
+  /**
+   * Tabs of the window group `p` is in, in tab-bar order; every project window when it is not in a tab group. Off macOS:
+   * every project window in Agent Tabs order.
+   */
   static List<Tab> tabs(Project p) {
+    if (!SystemInfo.isMac) return windows();
     List<Tab> all = openTabs();
     for (Tab t : all) {
       if (t.project() == p) {
@@ -91,10 +99,30 @@ final class ProjectTabs {
     return all;
   }
 
+  /** Windows/Linux: project windows in opening order, then release branches last and by name (as the macOS tabs). */
+  private static List<Tab> windows() {
+    List<Tab> open = new ArrayList<>();
+    WindowManager wm = WindowManager.getInstance();
+    for (Project p : ProjectManager.getInstance().getOpenProjects()) {
+      if (p.isDisposed()) continue;
+      JFrame jf = wm.getFrame(p);
+      if (jf != null && jf.isDisplayable()) open.add(new Tab(p, jf, null));
+    }
+    Pattern release = releasePattern();
+    return windowOrder(open, o -> o.project().getName(), o -> release != null && isRelease(o.project(), release),
+        AdvancedSettings.getBoolean("branch.tab.sort"), AdvancedSettings.getBoolean("branch.tab.sort.by.name"));
+  }
+
+  /** Window order off macOS: as opened when sorting is off, else non-release first, then release (see order). */
+  static <T> List<T> windowOrder(List<T> open, java.util.function.Function<T, String> name, java.util.function.Predicate<T> release,
+                                 boolean sort, boolean byName) {
+    return sort ? order(open, name, release, byName) : new ArrayList<>(open);
+  }
+
   // NSWindow.tabbedWindows is nil when the window is not tabbed; non-project windows are skipped
   private static List<Tab> group(Tab t, List<Tab> all) {
     List<Tab> out = new ArrayList<>();
-    if (t.window() == null) return out;
+    if (!SystemInfo.isMac || t.window() == null) return out;
     ID arr = Foundation.invoke(t.window(), "tabbedWindows");
     if (arr == null || ID.NIL.equals(arr)) return out;
     int n = Foundation.invoke(arr, "count").intValue();
@@ -197,7 +225,7 @@ final class ProjectTabs {
    */
   static int current(List<Tab> tabs, Project fallback) {
     for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).frame().isActive()) return i;
-    if (!tabs.isEmpty() && tabs.get(0).window() != null) {
+    if (SystemInfo.isMac && !tabs.isEmpty() && tabs.get(0).window() != null) {
       ID group = Foundation.invoke(tabs.get(0).window(), "tabGroup");
       if (group != null && !ID.NIL.equals(group)) {
         ID sel = Foundation.invoke(group, "selectedWindow");
@@ -213,6 +241,7 @@ final class ProjectTabs {
     if (!(ev instanceof KeyEvent k) || k.getID() != KeyEvent.KEY_PRESSED || k.isConsumed()) return false;
     if ((k.getModifiersEx() & (InputEvent.CTRL_DOWN_MASK | InputEvent.META_DOWN_MASK | InputEvent.ALT_DOWN_MASK)) == 0) return false;
     if (!AdvancedSettings.getBoolean("branch.tab.shortcuts")) return false;
+    if (!SystemInfo.isMac) return keymap(k);
     if (terminal(k)) return true;
     if (ProjectManager.getInstance().getOpenProjects().length < 2) return false; // one window: Cmd+[ stays Back, Cmd+1 Project
     if (digit(k)) return true;
@@ -222,6 +251,24 @@ final class ProjectTabs {
       AnAction a = ActionManager.getInstance().getAction(id);
       if (a == null) continue;
       ActionManager.getInstance().tryToExecute(a, k, k.getComponent(), "BranchTabKeys", true);
+      k.consume();
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Windows/Linux: every key comes from the active keymap (Ctrl+Alt+… by default, rebindable). A disabled action (no such
+   * window, a single window) leaves the key to the IDE and the terminal; so does a Ctrl+Alt key that types a character
+   * (AltGr on Windows).
+   */
+  private static boolean keymap(KeyEvent k) {
+    if (Shortcuts.typesChar(k.getModifiersEx(), k.getKeyChar(), k.getKeyCode())) return false;
+    for (String id : KeymapManager.getInstance().getActiveKeymap().getActionIds(KeyStroke.getKeyStrokeForEvent(k))) {
+      if (!id.startsWith("BranchTab.")) continue;
+      AnAction a = ActionManager.getInstance().getAction(id);
+      if (a == null) continue;
+      if (ActionManager.getInstance().tryToExecute(a, k, k.getComponent(), "BranchTabKeys", true).isRejected()) continue;
       k.consume();
       return true;
     }
@@ -253,10 +300,8 @@ final class ProjectTabs {
     List<Tab> tabs = tabs(p);
     if (tabs.size() < 2) return false;
     int cur = current(tabs, p);
-    int i = code == KeyEvent.VK_OPEN_BRACKET ? (Math.max(cur, 0) - 1 + tabs.size()) % tabs.size()
-        : code == KeyEvent.VK_CLOSE_BRACKET ? (cur + 1) % tabs.size()
-        : code == KeyEvent.VK_9 ? tabs.size() - 1 : code - KeyEvent.VK_1;
-    if (i >= tabs.size()) return false;
+    int i = Shortcuts.index(code, cur, tabs.size());
+    if (i < 0) return false;
     k.consume();
     if (i != cur) focus(tabs.get(i).project());
     return true;
@@ -303,15 +348,25 @@ final class ProjectTabs {
     int mods = k.getModifiersEx() & (InputEvent.CTRL_DOWN_MASK | InputEvent.META_DOWN_MASK | InputEvent.ALT_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
     if (mods != InputEvent.META_DOWN_MASK) return false;
     Project p = activeProject();
-    ToolWindow tw = p == null ? null : ToolWindowManager.getInstance(p).getToolWindow("Terminal");
-    if (tw == null) return false;
+    if (terminalWindow(p) == null) return false;
     k.consume();
-    if (tw.isActive()) tw.hide(null);
-    else tw.activate(null);
+    toggleTerminal(p);
     return true;
   }
 
-  private static Project activeProject() {
+  static ToolWindow terminalWindow(Project p) {
+    return p == null || p.isDisposed() ? null : ToolWindowManager.getInstance(p).getToolWindow("Terminal");
+  }
+
+  /** Shows the terminal, or hides it when it already has focus. */
+  static void toggleTerminal(Project p) {
+    ToolWindow tw = terminalWindow(p);
+    if (tw == null) return;
+    if (tw.isActive()) tw.hide(null);
+    else tw.activate(null);
+  }
+
+  static Project activeProject() {
     for (Project o : ProjectManager.getInstance().getOpenProjects()) {
       JFrame f = WindowManager.getInstance().getFrame(o);
       if (f != null && f.isActive()) return o;
@@ -323,6 +378,8 @@ final class ProjectTabs {
   static void focus(Project p) {
     JFrame f = WindowManager.getInstance().getFrame(p);
     if (f == null) return;
+    // Windows/Linux: a separate window; the IDE's own helper works around the OS refusing toFront from the background
+    if (!SystemInfo.isMac) com.intellij.ide.impl.ProjectUtil.focusProjectWindow(p, false);
     if ((f.getExtendedState() & JFrame.ICONIFIED) != 0) f.setExtendedState(f.getExtendedState() & ~JFrame.ICONIFIED);
     f.toFront();
     // Put keyboard focus back where it was in that window, so the next shortcut goes there and not to the old tab

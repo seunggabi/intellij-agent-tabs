@@ -10,6 +10,7 @@ import com.intellij.openapi.options.ShowSettingsUtil;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.startup.ProjectActivity;
 import com.intellij.openapi.ui.Messages;
+import com.intellij.openapi.util.SystemInfo;
 import com.intellij.openapi.wm.ToolWindow;
 import com.intellij.openapi.wm.ToolWindowManager;
 import kotlin.Unit;
@@ -42,18 +43,43 @@ public final class Setup implements ProjectActivity {
     return Unit.INSTANCE;
   }
 
-  /** claude-dashboard's path, or null. Here (not in AgentStarter) so it works without the terminal plugin. */
+  // Homebrew on macOS (Apple silicon, Intel) and on Linux; an IDE started from the Dock or a desktop entry may lack them on PATH
+  static final String LINUXBREW = "/home/linuxbrew/.linuxbrew/bin";
+
+  /**
+   * claude-dashboard's path, or null. Here (not in AgentStarter) so it works without the terminal plugin. Never on
+   * Windows: it needs tmux, which runs only inside WSL there, out of the IDE's reach.
+   */
   static String dashboard() {
+    if (SystemInfo.isWindows) return null;
     String home = System.getProperty("user.home");
-    for (String c : new String[]{"/opt/homebrew/bin/claude-dashboard", "/usr/local/bin/claude-dashboard",
-        home + "/.local/bin/claude-dashboard", home + "/go/bin/claude-dashboard"}) {
-      if (Files.isExecutable(Path.of(c))) return c;
-    }
-    return null;
+    return executable(new String[]{"/opt/homebrew/bin/claude-dashboard", "/usr/local/bin/claude-dashboard",
+        home + "/.local/bin/claude-dashboard", home + "/go/bin/claude-dashboard", LINUXBREW + "/claude-dashboard"});
   }
 
   static String brew() {
-    for (String b : new String[]{"/opt/homebrew/bin/brew", "/usr/local/bin/brew"}) if (Files.isExecutable(Path.of(b))) return b;
+    if (SystemInfo.isWindows) return null;
+    return executable(new String[]{"/opt/homebrew/bin/brew", "/usr/local/bin/brew", LINUXBREW + "/brew"});
+  }
+
+  /** First candidate that is an executable file, or null. */
+  static String executable(String[] candidates) {
+    for (String c : candidates) if (Files.isExecutable(Path.of(c))) return c;
+    return null;
+  }
+
+  /** `name` (name.exe on Windows) in one of the PATH entries, or null. */
+  static String onPath(String name, String path, boolean windows) {
+    if (path == null) return null;
+    for (String dir : path.split(windows ? ";" : ":")) {
+      if (dir.isBlank()) continue;
+      try {
+        Path f = Path.of(dir.trim(), windows ? name + ".exe" : name);
+        if (Files.isRegularFile(f) && Files.isExecutable(f)) return f.toString();
+      } catch (java.nio.file.InvalidPathException ignored) {
+        // a malformed PATH entry
+      }
+    }
     return null;
   }
 
@@ -66,9 +92,12 @@ public final class Setup implements ProjectActivity {
     }
   }
 
-  /** Once per IDE session: Install runs brew in a terminal tab, or opens the project page without Homebrew. */
+  /**
+   * Once per IDE session: Install runs brew in a terminal tab, or opens the project page without Homebrew. Not on
+   * Windows, where claude-dashboard (tmux) needs WSL; terminal titles give ⏳ / ✓ there.
+   */
   static synchronized void dashboardMissing(Project p) {
-    if (missingShown || p.isDisposed()) return;
+    if (missingShown || p.isDisposed() || SystemInfo.isWindows) return;
     missingShown = true;
     String brew = brew();
     Notification n = new Notification("Agent Tabs", "claude-dashboard is not installed",
@@ -98,7 +127,7 @@ public final class Setup implements ProjectActivity {
     welcomeShown = true;
     props.setValue(WELCOMED, VERSION);
     Notification n = new Notification("Agent Tabs", "Agent Tabs " + VERSION,
-        "⌘1…⌘8 tab, ⌘9 last, ⌘[ / ⌘] previous / next, ⌘' longest waiting, ⌘0 tab manager, ⌘T terminal.<br>"
+        Shortcuts.summary(Shortcuts.os(SystemInfo.isMac, SystemInfo.isWindows)) + ".<br>"
             + "Idle projects can hibernate and wake from the Project Tabs window.",
         NotificationType.INFORMATION);
     n.addAction(NotificationAction.createSimple("Open settings",
@@ -122,10 +151,11 @@ public final class Setup implements ProjectActivity {
 
   // macOS: open new project windows as tabs of the current window (read at IDE start)
   static boolean tabbing() {
-    return "always".equals(defaults("read", "com.jetbrains.intellij", TABBING));
+    return SystemInfo.isMac && "always".equals(defaults("read", "com.jetbrains.intellij", TABBING));
   }
 
   static void setTabbing(boolean on) {
+    if (!SystemInfo.isMac) return;
     if (on) defaults("write", "com.jetbrains.intellij", TABBING, "always");
     else defaults("delete", "com.jetbrains.intellij", TABBING);
   }

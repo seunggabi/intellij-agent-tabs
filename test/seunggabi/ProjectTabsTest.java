@@ -53,4 +53,20 @@ class ProjectTabsTest {
     assertNotEquals(k, ProjectTabs.groupKey(List.of("a", "d", "C"), NAME, s -> s.equals("a")));
     assertNotEquals(k, ProjectTabs.groupKey(List.of("a", "d"), NAME, REL));
   }
+
+  @Test void windowsOffMacUseTheTabOrder() {
+    List<String> opened = List.of("d", "a", "e", "C", "b", "f");
+    assertEquals(List.of("a", "C", "f", "b", "d", "e"), ProjectTabs.windowOrder(opened, NAME, REL, true, true));
+    assertEquals(List.of("a", "C", "f", "d", "e", "b"), ProjectTabs.windowOrder(opened, NAME, REL, true, false));
+  }
+
+  @Test void windowsKeepOpeningOrderWhenSortingIsOff() {
+    List<String> opened = List.of("d", "a", "e");
+    assertEquals(opened, ProjectTabs.windowOrder(opened, NAME, REL, false, true));
+    assertNotSame(opened, ProjectTabs.windowOrder(opened, NAME, REL, false, true));
+  }
+
+  @Test void windowsWithoutReleasePatternAreByName() {
+    assertEquals(List.of("a", "b", "C", "d"), ProjectTabs.windowOrder(List.of("d", "C", "b", "a"), NAME, s -> false, true, true));
+  }
 }
