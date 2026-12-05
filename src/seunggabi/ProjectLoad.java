@@ -1,0 +1,380 @@
+package seunggabi;
+
+import com.intellij.openapi.Disposable;
+import com.intellij.openapi.actionSystem.ActionUpdateThread;
+import com.intellij.openapi.actionSystem.AnActionEvent;
+import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.fileEditor.FileEditorManager;
+import com.intellij.openapi.options.advanced.AdvancedSettings;
+import com.intellij.openapi.project.DumbAware;
+import com.intellij.openapi.project.DumbAwareAction;
+import com.intellij.openapi.project.DumbService;
+import com.intellij.ide.util.PropertiesComponent;
+import com.intellij.openapi.project.Project;
+import com.intellij.openapi.wm.ToolWindowAnchor;
+import com.intellij.openapi.ui.Messages;
+import com.intellij.openapi.util.Disposer;
+import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.openapi.wm.ToolWindow;
+import com.intellij.openapi.wm.ToolWindowFactory;
+import com.intellij.openapi.wm.ToolWindowManager;
+import com.intellij.ui.content.Content;
+import com.intellij.ui.content.ContentFactory;
+
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.ListSelectionModel;
+import javax.swing.Timer;
+import javax.swing.table.AbstractTableModel;
+import com.intellij.util.ui.WrapLayout;
+import java.awt.BorderLayout;
+import java.awt.FlowLayout;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
+
+/**
+ * Tab manager (bottom tool window "Project Tabs", Cmd+0). All projects share one JVM heap, so there is no
+ * per-project byte count: open editors and terminals are what a project adds, and closing its editors frees the most
+ * without touching terminals. Claude Code model and context come from its transcripts; /compact goes through tmux.
+ */
+final class ProjectLoad {
+  static final String TOOL_WINDOW = "Project Tabs";
+
+  record Row(Project project, String branch, String status, int editors, int terminals, long lastActive,
+             boolean release, ClaudeSessions.Info claude) {}
+
+  private ProjectLoad() {}
+
+  static int editors(Project p) {
+    return FileEditorManager.getInstance(p).getOpenFiles().length;
+  }
+
+  static int terminals(Project p) {
+    ToolWindow tw = ToolWindowManager.getInstance(p).getToolWindow("Terminal");
+    return tw == null ? 0 : tw.getContentManager().getContentCount();
+  }
+
+  private static Pattern releasePattern() {
+    try {
+      String re = AdvancedSettings.getString("branch.tab.release.regex");
+      return re.isBlank() ? null : Pattern.compile(re);
+    } catch (PatternSyntaxException e) {
+      return null;
+    }
+  }
+
+  /** EDT: what the IDE knows; Claude info is merged in from the last background read. */
+  static List<Row> rows(Project any, Map<Project, ClaudeSessions.Info> claude) {
+    Pattern release = releasePattern();
+    List<Row> out = new ArrayList<>();
+    for (ProjectTabs.Tab t : ProjectTabs.tabs(any)) {
+      Project p = t.project();
+      if (p.isDisposed()) continue;
+      String b = BranchTitleInfoProvider.cachedBranch(p);
+      String st = BranchTitleInfoProvider.status(p) + (DumbService.getInstance(p).isDumb() ? " idx" : "");
+      out.add(new Row(p, b, st, editors(p), terminals(p), BranchTitleInfoProvider.lastActive(p),
+          release != null && !b.isEmpty() && release.matcher(b).find(), claude.getOrDefault(p, ClaudeSessions.Info.NONE)));
+    }
+    return out;
+  }
+
+  static String heap() {
+    Runtime r = Runtime.getRuntime();
+    long used = (r.totalMemory() - r.freeMemory()) >> 20, max = r.maxMemory() >> 20;
+    return "IDE heap " + used + " / " + max + " MB, shared by all tabs";
+  }
+
+  static String ago(long t) {
+    if (t == 0) return "–";
+    long s = (System.currentTimeMillis() - t) / 1000;
+    return s < 60 ? "now" : s < 3600 ? (s / 60) + "m" : (s / 3600) + "h";
+  }
+
+  /** Cmd+0 (with 2+ project windows, see ProjectTabs.digit): show the tab manager, or hide it when it is already active. */
+  public static final class Show extends DumbAwareAction {
+    @Override public ActionUpdateThread getActionUpdateThread() {
+      return ActionUpdateThread.EDT;
+    }
+
+    @Override public void update(AnActionEvent e) {
+      e.getPresentation().setEnabled(e.getProject() != null);
+    }
+
+    @Override public void actionPerformed(AnActionEvent e) {
+      if (e.getProject() != null) toggle(e.getProject());
+    }
+
+    static void toggle(Project p) {
+      ToolWindow tw = ToolWindowManager.getInstance(p).getToolWindow(TOOL_WINDOW);
+      if (tw == null) return;
+      if (tw.isActive()) tw.hide(null);
+      else tw.activate(null);
+    }
+  }
+
+  public static final class Factory implements ToolWindowFactory, DumbAware {
+    @Override public void createToolWindowContent(Project project, ToolWindow tw) {
+      // Projects that met an earlier build keep the right-side placement it had; move them to the bottom once
+      PropertiesComponent props = PropertiesComponent.getInstance(project);
+      if (!props.getBoolean("branch.tab.panel.bottom")) {
+        props.setValue("branch.tab.panel.bottom", true);
+        if (tw.getAnchor() != ToolWindowAnchor.BOTTOM) tw.setAnchor(ToolWindowAnchor.BOTTOM, null);
+      }
+      Panel panel = new Panel(project, tw);
+      Content c = ContentFactory.getInstance().createContent(panel.root, "", false);
+      tw.getContentManager().addContent(c);
+      Disposer.register(c, panel);
+    }
+  }
+
+  static final class Panel implements Disposable {
+    private static final String[] COLUMNS = {"#", "Project", "Branch", "", "Claude", "In/Out", "E/T", "Seen"};
+    final JComponent root;
+    private final Project project;
+    private final ToolWindow tw;
+    private final JLabel heapLabel = new JLabel();
+    private final Model model = new Model();
+    private final JTable table = new JTable(model);
+    private final Timer timer;
+    private List<Row> rows = List.of();
+    private Map<Project, ClaudeSessions.Info> claude = new HashMap<>();
+    private boolean reading;
+
+    Panel(Project project, ToolWindow tw) {
+      this.project = project;
+      this.tw = tw;
+      table.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+      table.setAutoCreateRowSorter(false);
+      int[] widths = {24, 0, 0, 34, 0, 0, 44, 40};
+      for (int i = 0; i < widths.length; i++) if (widths[i] > 0) table.getColumnModel().getColumn(i).setMaxWidth(widths[i]);
+      table.addMouseListener(new MouseAdapter() {
+        @Override public void mouseClicked(MouseEvent ev) {
+          int r = table.rowAtPoint(ev.getPoint());
+          if (ev.getClickCount() == 2 && r >= 0) ProjectTabs.focus(rows.get(r).project());
+        }
+      });
+      // Wraps in a narrow side panel instead of hiding buttons
+      JPanel buttons = new JPanel(new WrapLayout(FlowLayout.LEFT, 4, 2));
+      buttons.add(button("Go", this::go));
+      buttons.add(button("Re-sort", () -> {
+        ProjectTabs.resort();
+        refresh();
+      }));
+      buttons.add(button("Start Agent", this::startAgent));
+      buttons.add(button("/compact", this::compact));
+      buttons.add(button("Copy Handoff", this::copyHandoff));
+      buttons.add(button("Close Editors", this::closeEditors));
+      buttons.add(button("Select Release", this::selectRelease));
+      JPanel top = new JPanel();
+      top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
+      top.add(heapLabel);
+      top.add(buttons);
+      JPanel p = new JPanel(new BorderLayout(0, 4));
+      p.add(top, BorderLayout.NORTH);
+      p.add(new JScrollPane(table), BorderLayout.CENTER);
+      JLabel hint = new JLabel("Double-click: open tab · Close Editors keeps terminals and agents running");
+      hint.setEnabled(false);
+      p.add(hint, BorderLayout.SOUTH);
+      root = p;
+      timer = new Timer(3000, e -> {
+        if (tw.isVisible()) refresh();
+      });
+      timer.start();
+      refresh();
+    }
+
+    private static JButton button(String text, Runnable r) {
+      JButton b = new JButton(text);
+      b.addActionListener(e -> r.run());
+      return b;
+    }
+
+    private List<Project> selected() {
+      List<Project> out = new ArrayList<>();
+      for (int r : table.getSelectedRows()) if (r < rows.size()) out.add(rows.get(r).project());
+      return out;
+    }
+
+    private void refresh() {
+      if (project.isDisposed()) return;
+      show(rows(project, claude));
+      if (reading) return;
+      // Transcripts and tmux are read off the EDT, then merged in on the next paint
+      reading = true;
+      Map<Project, String> paths = new HashMap<>();
+      for (Row r : rows) paths.put(r.project(), r.project().getBasePath());
+      ApplicationManager.getApplication().executeOnPooledThread(() -> {
+        List<String[]> panes = ClaudeSessions.panes();
+        Map<Project, ClaudeSessions.Info> next = new HashMap<>();
+        paths.forEach((p, path) -> next.put(p, ClaudeSessions.info(path, panes)));
+        ApplicationManager.getApplication().invokeLater(() -> {
+          reading = false;
+          claude = next;
+          if (!project.isDisposed()) show(rows(project, claude));
+        });
+      });
+    }
+
+    // Keep the selection by project across reloads; the order follows the tab bar
+    private void show(List<Row> next) {
+      Set<Project> keep = new HashSet<>(selected());
+      rows = next;
+      heapLabel.setText(heap());
+      model.fireTableDataChanged();
+      for (int i = 0; i < rows.size(); i++) if (keep.contains(rows.get(i).project())) table.addRowSelectionInterval(i, i);
+    }
+
+    private void go() {
+      List<Project> s = selected();
+      if (!s.isEmpty()) ProjectTabs.focus(s.get(0));
+    }
+
+    // Terminal plugin is optional: without it there is nowhere to run the agent
+    private void startAgent() {
+      try {
+        for (Project p : selected()) AgentStarter.start(p);
+      } catch (NoClassDefFoundError e) {
+        Messages.showInfoMessage(project, "The Terminal plugin is disabled.", "Start Agent");
+      }
+    }
+
+    // A prompt to continue the selected tab's work elsewhere: where it is, what changed, what was asked
+    private void copyHandoff() {
+      List<Project> s = selected();
+      Project p = s.isEmpty() ? project : s.get(0);
+      String path = p.getBasePath(), branch = BranchTitleInfoProvider.cachedBranch(p), name = p.getName();
+      ClaudeSessions.Info c = claude.getOrDefault(p, ClaudeSessions.Info.NONE);
+      if (path == null) return;
+      ApplicationManager.getApplication().executeOnPooledThread(() -> {
+        StringBuilder b = new StringBuilder("Continue the work below. Read the changed files before editing.\n\n");
+        b.append("Project: ").append(path).append("\nBranch: ").append(branch).append('\n');
+        if (!c.model().isEmpty()) b.append("Previous agent: ").append(c.model()).append(", context ").append(ClaudeSessions.tokens(c.context())).append('\n');
+        List<String> prompts = ClaudeSessions.recentPrompts(path, 5);
+        if (!prompts.isEmpty()) {
+          b.append("\nRecent requests (oldest first):\n");
+          for (String q : prompts) b.append("- ").append(q.replace("\n", "\n  ")).append('\n');
+        }
+        String base = git(path, "rev-parse", "--verify", "-q", "release").isBlank() ? (git(path, "rev-parse", "--verify", "-q", "main").isBlank() ? "" : "main") : "release";
+        section(b, "Uncommitted changes", git(path, "status", "--short"));
+        section(b, "Diff stat", git(path, "diff", "--stat", "HEAD"));
+        if (!base.isEmpty() && !base.equals(branch)) section(b, "Commits on this branch (not in " + base + ")", git(path, "log", "--oneline", "-20", base + "..HEAD"));
+        String text = b.toString();
+        ApplicationManager.getApplication().invokeLater(() -> {
+          com.intellij.openapi.ide.CopyPasteManager.getInstance().setContents(new java.awt.datatransfer.StringSelection(text));
+          new com.intellij.notification.Notification("Branch Tab Title", "Handoff copied: " + name,
+              text.lines().count() + " lines on the clipboard", com.intellij.notification.NotificationType.INFORMATION).notify(project);
+        });
+      });
+    }
+
+    private static void section(StringBuilder b, String title, String body) {
+      if (!body.isBlank()) b.append('\n').append(title).append(":\n```\n").append(body.strip()).append("\n```\n");
+    }
+
+    private static String git(String dir, String... args) {
+      List<String> cmd = new ArrayList<>(List.of("/usr/bin/git", "-C", dir));
+      cmd.addAll(List.of(args));
+      try {
+        Process pr = new ProcessBuilder(cmd).start();
+        String out = new String(pr.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        return pr.waitFor(5, java.util.concurrent.TimeUnit.SECONDS) && pr.exitValue() == 0 ? out : "";
+      } catch (java.io.IOException e) {
+        return "";
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        return "";
+      }
+    }
+
+    private void selectRelease() {
+      table.clearSelection();
+      for (int i = 0; i < rows.size(); i++) if (rows.get(i).release()) table.addRowSelectionInterval(i, i);
+    }
+
+    private void closeEditors() {
+      for (Project p : selected()) {
+        if (p.isDisposed()) continue;
+        FileEditorManager fem = FileEditorManager.getInstance(p);
+        for (VirtualFile f : fem.getOpenFiles()) fem.closeFile(f);
+      }
+      refresh();
+    }
+
+    // Types /compact into each selected project's tmux pane, after a confirmation naming them
+    private void compact() {
+      List<String> names = new ArrayList<>(), panes = new ArrayList<>();
+      for (int r : table.getSelectedRows()) {
+        if (r >= rows.size()) continue;
+        String pane = rows.get(r).claude().pane();
+        if (pane.isEmpty()) continue;
+        names.add(rows.get(r).project().getName());
+        panes.add(pane);
+      }
+      if (panes.isEmpty()) {
+        Messages.showInfoMessage(project, "No selected tab has a Claude Code session in tmux.", "/compact");
+        return;
+      }
+      if (Messages.showYesNoDialog(project, "Send /compact to " + String.join(", ", names) + "?", "/compact", null) != Messages.YES) return;
+      ApplicationManager.getApplication().executeOnPooledThread(() -> {
+        List<String> failed = new ArrayList<>();
+        for (int i = 0; i < panes.size(); i++) if (!ClaudeSessions.compact(panes.get(i))) failed.add(names.get(i));
+        if (!failed.isEmpty()) ApplicationManager.getApplication().invokeLater(() ->
+            Messages.showErrorDialog(project, "tmux send-keys failed for " + String.join(", ", failed), "/compact"));
+      });
+    }
+
+    // "opus-5-5 273k ▣": model, context of the last turn, ▣ when a tmux pane runs it (so /compact can reach it)
+    private static String claude(ClaudeSessions.Info c) {
+      String s = (ClaudeSessions.shortModel(c.model()) + " " + ClaudeSessions.tokens(c.context())).trim();
+      int k = com.intellij.openapi.options.advanced.AdvancedSettings.getInt("branch.tab.compact.threshold");
+      if (k > 0 && c.context() >= k * 1000L) s += " ⚠"; // past the /compact threshold
+      return c.pane().isEmpty() ? s : (s + " ▣").trim();
+    }
+
+    @Override public void dispose() {
+      timer.stop();
+    }
+
+    private final class Model extends AbstractTableModel {
+      @Override public int getRowCount() {
+        return rows.size();
+      }
+
+      @Override public int getColumnCount() {
+        return COLUMNS.length;
+      }
+
+      @Override public String getColumnName(int c) {
+        return COLUMNS[c];
+      }
+
+      @Override public Object getValueAt(int r, int c) {
+        Row x = rows.get(r);
+        return switch (c) {
+          case 0 -> r + 1;
+          case 1 -> x.project().getName() + (x.project() == project ? " ◀" : "");
+          case 2 -> x.branch();
+          case 3 -> x.status();
+          case 4 -> claude(x.claude());
+          case 5 -> x.claude().in() + x.claude().out() == 0 ? ""
+              : ClaudeSessions.tokens(x.claude().in()) + "/" + ClaudeSessions.tokens(x.claude().out());
+          case 6 -> x.editors() + "/" + x.terminals();
+          default -> ago(x.lastActive());
+        };
+      }
+    }
+  }
+}

@@ -26,6 +26,33 @@ d ✓ release          a ⏳ feature/PROJ-123_add-login
 
 Non-matching or invalid regex falls back to the full branch name.
 
+## Tab manager (macOS merged window tabs)
+
+For many projects open as tabs, each running an agent in its terminal:
+
+- **Sorting**: tabs on a release branch (`^release([/-].*)?$`) move to the back; each group is sorted by name. A tab you drag by hand stays put until tabs open/close or a branch changes between release and not; **Re-sort** sorts now.
+- **● + notification** when a background tab goes ⏳ → ✓ (finished) or → ❓ (waiting for your input; needs the `Notification` hook below).
+- **/compact suggestion**: one notification when an idle agent's context passes 150k (Settings → Advanced Settings → Branch Title; 0 = off); the panel marks it ⚠.
+- **Shortcuts** (taken before the terminal; with a single project window only Cmd+T is taken, the others keep their IntelliJ meaning):
+
+| Key | Action |
+|---|---|
+| Cmd+1 … Cmd+8 | n-th tab |
+| Cmd+9 | last tab |
+| Cmd+[ / Cmd+] | previous / next tab |
+| Cmd+0 | Project Tabs panel |
+| Cmd+T | show / hide terminal |
+
+- **Project Tabs panel** (bottom): branch, terminal status, Claude model, context size, in/out tokens (restart from 0 after `/clear`), editors/terminals, last seen. Buttons: Go, Re-sort, Start Agent, `/compact` (tmux pane), Copy Handoff (a prompt with branch, recent prompts, git status/diff/log to continue the work elsewhere), Close Editors, Select Release.
+- **Agent autostart**: if [`claude-dashboard`](https://github.com/seunggabi/claude-dashboard) is installed (`brew install seunggabi/tap/claude-dashboard`), opening a project runs `claude-dashboard new` in a terminal tab.
+- Every feature can be turned off in Settings → Tools → **Branch Tab Title**.
+
+## Agent status with claude-dashboard (recommended)
+
+If agents run under [`claude-dashboard`](https://github.com/seunggabi/claude-dashboard), the plugin reads its per-session state (tmux `@claude_state`) — no terminal title setup needed. Run `claude-dashboard setup` (it registers its hooks in `~/.claude/settings.json`: `UserPromptSubmit`/`PostToolUse` → active, `PermissionRequest` and `Notification` (`elicitation_dialog`) → waiting, `Stop`/`SessionEnd` → idle).
+
+active → ⏳, waiting → ❓, idle → ✓. Without claude-dashboard, use terminal titles:
+
 ## Terminal status (⏳/✓)
 
 The plugin only reads terminal tab titles, so the shell has to set them.
@@ -50,7 +77,7 @@ set -g set-titles on
 set -g set-titles-string "#T"
 ```
 
-4. Claude Code — its own title does not change while working, so turn it off and set ⏳/✓ from hooks (`~/.claude/settings.json`: `"env": {"CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1"}`, `UserPromptSubmit` → busy, `Stop` → idle). See [`hooks/claude-tab-title.sh`](hooks/claude-tab-title.sh).
+4. Claude Code — its own title does not change while working, so turn it off and set ⏳/❓/✓ from hooks (`~/.claude/settings.json`: `"env": {"CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1"}`, `UserPromptSubmit` and `PostToolUse` → busy, `Notification` → wait (❓: a permission prompt or a question), `Stop` → idle). See [`hooks/claude-tab-title.sh`](hooks/claude-tab-title.sh).
 
 ## Build
 
@@ -62,7 +89,7 @@ Compiles against the installed IntelliJ (2025.3+) — no Gradle.
 
 ## Notes
 
-- Tested on IntelliJ IDEA 2025.3 (macOS, Classic terminal engine).
+- Tested on IntelliJ IDEA 2025.3 (title) and 2026.3 (title + tab manager), macOS, Classic terminal engine. Tab sorting and shortcuts need macOS merged window tabs.
 
 ## Star history
 

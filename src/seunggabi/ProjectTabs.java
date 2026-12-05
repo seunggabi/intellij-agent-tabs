@@ -1,0 +1,316 @@
+package seunggabi;
+
+import com.intellij.ide.IdeEventQueue;
+import com.intellij.openapi.actionSystem.ActionManager;
+import com.intellij.openapi.actionSystem.AnAction;
+import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.keymap.KeymapManager;
+import com.intellij.openapi.diagnostic.Logger;
+import com.intellij.openapi.options.advanced.AdvancedSettings;
+import com.intellij.openapi.project.Project;
+import com.intellij.openapi.project.ProjectManager;
+import com.intellij.openapi.util.Disposer;
+import com.intellij.openapi.util.SystemInfo;
+import com.intellij.openapi.wm.IdeFocusManager;
+import com.intellij.openapi.wm.IdeFrame;
+import com.intellij.openapi.wm.WindowManager;
+import com.intellij.openapi.wm.ToolWindow;
+import com.intellij.openapi.wm.ToolWindowManager;
+import com.intellij.ui.mac.foundation.Foundation;
+import com.intellij.ui.mac.foundation.ID;
+import com.intellij.ui.mac.foundation.MacUtil;
+
+import javax.swing.JFrame;
+import javax.swing.KeyStroke;
+import java.awt.AWTEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.awt.Component;
+import javax.swing.Timer;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
+
+/** Project windows in tab-bar order, and moving release-branch projects behind the rest when merged into macOS tabs. */
+final class ProjectTabs {
+  record Tab(Project project, JFrame frame, ID window) {}
+
+  private static final long NS_WINDOW_ABOVE = 1, NS_WINDOW_BELOW = -1; // NSWindowOrderingMode is an NSInteger
+  private static final Logger LOG = Logger.getInstance(ProjectTabs.class);
+  private static Timer timer;
+  private static boolean redrawBroken;
+
+  private ProjectTabs() {}
+
+  /** One app-wide poller: the tab group is shared by all projects. */
+  static synchronized void start() {
+    if (timer != null) return;
+    timer = new Timer(1000, e -> sortAll());
+    timer.start();
+    java.util.concurrent.ScheduledFuture<?> states = com.intellij.util.concurrency.AppExecutorUtil.getAppScheduledExecutorService()
+        .scheduleWithFixedDelay(ClaudeSessions::refreshStates, 0, 2, java.util.concurrent.TimeUnit.SECONDS);
+    // The terminal keeps keystrokes for the shell; take our shortcuts before any component sees them
+    IdeEventQueue.getInstance().addPreprocessor(ProjectTabs::shortcut, ApplicationManager.getApplication());
+    Disposer.register(ApplicationManager.getApplication(), () -> {
+      synchronized (ProjectTabs.class) {
+        timer.stop();
+        timer = null;
+        states.cancel(false);
+      }
+    });
+  }
+
+  private static List<Tab> openTabs() {
+    List<Tab> all = new ArrayList<>();
+    WindowManager wm = WindowManager.getInstance();
+    for (IdeFrame f : wm.getAllProjectFrames()) {
+      Project p = f.getProject();
+      if (p == null || p.isDisposed()) continue;
+      JFrame jf = wm.getFrame(p);
+      if (jf == null || !jf.isDisplayable()) continue;
+      ID w = SystemInfo.isMac ? MacUtil.getWindowFromJavaWindow(jf) : null;
+      all.add(new Tab(p, jf, w == null || ID.NIL.equals(w) ? null : w));
+    }
+    return all;
+  }
+
+  /** Tabs of the window group `p` is in, in tab-bar order; every project window when it is not in a tab group. */
+  static List<Tab> tabs(Project p) {
+    List<Tab> all = openTabs();
+    for (Tab t : all) {
+      if (t.project() == p) {
+        List<Tab> group = group(t, all);
+        return group.size() > 1 ? group : all;
+      }
+    }
+    return all;
+  }
+
+  // NSWindow.tabbedWindows is nil when the window is not tabbed; non-project windows are skipped
+  private static List<Tab> group(Tab t, List<Tab> all) {
+    List<Tab> out = new ArrayList<>();
+    if (t.window() == null) return out;
+    ID arr = Foundation.invoke(t.window(), "tabbedWindows");
+    if (arr == null || ID.NIL.equals(arr)) return out;
+    int n = Foundation.invoke(arr, "count").intValue();
+    for (int i = 0; i < n; i++) {
+      ID w = Foundation.invoke(arr, "objectAtIndex:", (long) i);
+      for (Tab o : all) if (w.equals(o.window())) out.add(o);
+    }
+    return out;
+  }
+
+  /** Groups already sorted for their current set of tabs and release states; a hand-dragged order is kept until one changes. */
+  private static Set<String> settled = new HashSet<>();
+  private static boolean force;
+
+  /** Re-sort button / action: sort now even if nothing changed since the last sort. */
+  static void resort() {
+    force = true;
+    sortAll();
+  }
+
+  static void sortAll() {
+    if (!SystemInfo.isMac || redrawBroken || !AdvancedSettings.getBoolean("branch.tab.sort")) return;
+    boolean now = force;
+    force = false;
+    Set<String> keys = new HashSet<>();
+    Pattern release = releasePattern();
+    if (release == null) return;
+    List<Tab> all = openTabs();
+    Set<Tab> seen = new HashSet<>();
+    for (Tab t : all) {
+      if (seen.contains(t)) continue;
+      List<Tab> current = group(t, all);
+      seen.addAll(current);
+      if (current.size() < 2) continue;
+      // A project whose branch is not read yet would be taken as active and moved twice
+      if (!current.stream().allMatch(o -> BranchTitleInfoProvider.ready(o.project()))) continue;
+      // Active (non-release) first, then release; by name in each half, or kept in opening/dragged order
+      List<Tab> active = new ArrayList<>(), idle = new ArrayList<>();
+      for (Tab o : current) (isRelease(o.project(), release) ? idle : active).add(o);
+      String key = String.join(",", names(active.stream().sorted(Comparator.comparing(o -> o.project().getName())).toList()))
+          + "|" + String.join(",", names(idle.stream().sorted(Comparator.comparing(o -> o.project().getName())).toList()));
+      keys.add(key);
+      if (!now && settled.contains(key)) continue;
+      if (AdvancedSettings.getBoolean("branch.tab.sort.by.name")) {
+        Comparator<Tab> byName = Comparator.comparing(o -> o.project().getName(), String.CASE_INSENSITIVE_ORDER);
+        active.sort(byName);
+        idle.sort(byName);
+      }
+      List<Tab> desired = new ArrayList<>(active);
+      desired.addAll(idle);
+      if (!desired.equals(current)) {
+        LOG.debug("reorder " + names(current) + " -> " + names(desired));
+        reorder(t.window(), desired);
+      }
+    }
+    settled = keys;
+  }
+
+  private static List<String> names(List<Tab> tabs) {
+    List<String> out = new ArrayList<>();
+    for (Tab t : tabs) out.add(t.project().getName());
+    return out;
+  }
+
+  private static boolean isRelease(Project p, Pattern release) {
+    String b = BranchTitleInfoProvider.cachedBranch(p);
+    return !b.isEmpty() && release.matcher(b).find();
+  }
+
+  private static Pattern releasePattern() {
+    String re = AdvancedSettings.getString("branch.tab.release.regex");
+    if (re.isBlank()) return null;
+    try {
+      return Pattern.compile(re);
+    } catch (PatternSyntaxException e) {
+      return null;
+    }
+  }
+
+  /**
+   * Index of the tab on screen. The action's project lags right after a switch (the data context still points at the
+   * previous frame), so prefer the active frame, then the tab group's selected window.
+   */
+  static int current(List<Tab> tabs, Project fallback) {
+    for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).frame().isActive()) return i;
+    if (!tabs.isEmpty() && tabs.get(0).window() != null) {
+      ID group = Foundation.invoke(tabs.get(0).window(), "tabGroup");
+      if (group != null && !ID.NIL.equals(group)) {
+        ID sel = Foundation.invoke(group, "selectedWindow");
+        for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).window().equals(sel)) return i;
+      }
+    }
+    for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).project() == fallback) return i;
+    return -1;
+  }
+
+  /** A key bound (in the active keymap, so rebinding works) to one of our actions runs it and is consumed. */
+  private static boolean shortcut(AWTEvent ev) {
+    if (!(ev instanceof KeyEvent k) || k.getID() != KeyEvent.KEY_PRESSED || k.isConsumed()) return false;
+    if ((k.getModifiersEx() & (InputEvent.CTRL_DOWN_MASK | InputEvent.META_DOWN_MASK | InputEvent.ALT_DOWN_MASK)) == 0) return false;
+    if (!AdvancedSettings.getBoolean("branch.tab.shortcuts")) return false;
+    if (terminal(k)) return true;
+    if (ProjectManager.getInstance().getOpenProjects().length < 2) return false; // one window: Cmd+[ stays Back, Cmd+1 Project
+    if (digit(k)) return true;
+    for (String id : KeymapManager.getInstance().getActiveKeymap().getActionIds(KeyStroke.getKeyStrokeForEvent(k))) {
+      if (!id.startsWith("BranchTab.")) continue;
+      AnAction a = ActionManager.getInstance().getAction(id);
+      if (a == null) continue;
+      ActionManager.getInstance().tryToExecute(a, k, k.getComponent(), "BranchTabKeys", true);
+      k.consume();
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Cmd+1..8 = n-th tab, Cmd+9 = last, Cmd+0 = tab manager, Cmd+[ / ] = previous / next, taken before the tool window keys (Cmd+1 = Project) and the terminal. With one
+   * project window, or no such tab, the key is left alone so the tool window shortcut still works.
+   */
+  private static boolean digit(KeyEvent k) {
+    int code = k.getKeyCode();
+    boolean bracket = code == KeyEvent.VK_OPEN_BRACKET || code == KeyEvent.VK_CLOSE_BRACKET;
+    if ((code < KeyEvent.VK_0 || code > KeyEvent.VK_9) && !bracket) return false;
+    int mods = k.getModifiersEx() & (InputEvent.CTRL_DOWN_MASK | InputEvent.META_DOWN_MASK | InputEvent.ALT_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
+    if (mods != InputEvent.META_DOWN_MASK) return false;
+    Project[] open = ProjectManager.getInstance().getOpenProjects();
+    if (open.length < 2) return false;
+    Project p = open[0];
+    for (Project o : open) {
+      JFrame f = WindowManager.getInstance().getFrame(o);
+      if (f != null && f.isActive()) p = o;
+    }
+    if (code == KeyEvent.VK_0) { // Cmd+0 = tab manager (instead of the Commit tool window)
+      k.consume();
+      ProjectLoad.Show.toggle(p);
+      return true;
+    }
+    List<Tab> tabs = tabs(p);
+    if (tabs.size() < 2) return false;
+    int cur = current(tabs, p);
+    int i = code == KeyEvent.VK_OPEN_BRACKET ? (Math.max(cur, 0) - 1 + tabs.size()) % tabs.size()
+        : code == KeyEvent.VK_CLOSE_BRACKET ? (cur + 1) % tabs.size()
+        : code == KeyEvent.VK_9 ? tabs.size() - 1 : code - KeyEvent.VK_1;
+    if (i >= tabs.size()) return false;
+    k.consume();
+    if (i != cur) focus(tabs.get(i).project());
+    return true;
+  }
+
+  /** Cmd+T shows the terminal, or hides it when it already has focus (instead of Update Project). */
+  private static boolean terminal(KeyEvent k) {
+    if (k.getKeyCode() != KeyEvent.VK_T) return false;
+    int mods = k.getModifiersEx() & (InputEvent.CTRL_DOWN_MASK | InputEvent.META_DOWN_MASK | InputEvent.ALT_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
+    if (mods != InputEvent.META_DOWN_MASK) return false;
+    Project p = activeProject();
+    ToolWindow tw = p == null ? null : ToolWindowManager.getInstance(p).getToolWindow("Terminal");
+    if (tw == null) return false;
+    k.consume();
+    if (tw.isActive()) tw.hide(null);
+    else tw.activate(null);
+    return true;
+  }
+
+  private static Project activeProject() {
+    for (Project o : ProjectManager.getInstance().getOpenProjects()) {
+      JFrame f = WindowManager.getInstance().getFrame(o);
+      if (f != null && f.isActive()) return o;
+    }
+    return null;
+  }
+
+  /** Brings the project's window (its tab, when merged) to the front. */
+  static void focus(Project p) {
+    JFrame f = WindowManager.getInstance().getFrame(p);
+    if (f == null) return;
+    if ((f.getExtendedState() & JFrame.ICONIFIED) != 0) f.setExtendedState(f.getExtendedState() & ~JFrame.ICONIFIED);
+    f.toFront();
+    // Put keyboard focus back where it was in that window, so the next shortcut goes there and not to the old tab
+    IdeFocusManager fm = IdeFocusManager.getInstance(p);
+    Component c = fm.getLastFocusedFor(f);
+    fm.requestFocus(c != null ? c : f.getRootPane(), true);
+  }
+
+  // addTabbedWindow:ordered: moves a window that is already in the group; the selected tab is restored after
+  private static void reorder(ID anyWindow, List<Tab> desired) {
+    List<ID> ids = new ArrayList<>();
+    for (Tab t : desired) ids.add(t.window());
+    Foundation.executeOnMainThread(true, false, () -> {
+      ID group = Foundation.invoke(anyWindow, "tabGroup");
+      if (group == null || ID.NIL.equals(group)) return;
+      ID selected = Foundation.invoke(group, "selectedWindow");
+      for (int i = 0; i < ids.size(); i++) {
+        ID arr = Foundation.invoke(group, "windows");
+        if (Foundation.invoke(arr, "count").intValue() != ids.size()) return; // a tab opened or closed meanwhile
+        if (Foundation.invoke(arr, "objectAtIndex:", (long) i).equals(ids.get(i))) continue;
+        if (i == 0) Foundation.invoke(Foundation.invoke(arr, "objectAtIndex:", 0L), "addTabbedWindow:ordered:", ids.get(0), NS_WINDOW_BELOW);
+        else Foundation.invoke(ids.get(i - 1), "addTabbedWindow:ordered:", ids.get(i), NS_WINDOW_ABOVE);
+      }
+      if (selected != null && !ID.NIL.equals(selected)) Foundation.invoke(group, "setSelectedWindow:", selected);
+      ApplicationManager.getApplication().invokeLater(ProjectTabs::redrawTabBars);
+    });
+  }
+
+  /**
+   * IntelliJ draws its own tab bar from the native order only when tabs are added, removed, dragged or merged, so a
+   * programmatic move leaves it stale. There is no API for a redraw: call the handler's merge refresh reflectively.
+   * If that fails, stop sorting: a stale bar would make ⌘1…⌘9 jump to tabs other than the ones shown.
+   */
+  private static void redrawTabBars() {
+    try {
+      Method m = Class.forName("com.intellij.ui.mac.MacWinTabsHandlerV2").getDeclaredMethod("updateTabBarsAfterMerge");
+      m.setAccessible(true);
+      m.invoke(null);
+    } catch (ReflectiveOperationException | RuntimeException e) {
+      redrawBroken = true;
+      LOG.warn("Cannot redraw the window tab bar; tab sorting is turned off for this session", e);
+    }
+  }
+}

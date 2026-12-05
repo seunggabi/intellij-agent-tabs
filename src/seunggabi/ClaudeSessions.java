@@ -1,0 +1,295 @@
+package seunggabi;
+
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+/**
+ * Claude Code sessions per project, read from outside: the newest transcript under ~/.claude/projects/&lt;slug&gt; gives the
+ * model and the context size of the last turn; a tmux pane whose current path is the project runs the session.
+ * Called off the EDT.
+ */
+final class ClaudeSessions {
+  record Info(String model, long context, String pane, long in, long out) {
+    static final Info NONE = new Info("", 0, "", 0, 0);
+  }
+
+  /** Running totals per transcript, read on from the last offset; requestId dedupes a response split over lines. */
+  private static final class Totals {
+    long offset, in, out;
+    final Set<String> seen = new java.util.HashSet<>();
+  }
+
+  private static final java.util.Map<Path, Totals> TOTALS = new java.util.concurrent.ConcurrentHashMap<>();
+  private static final Pattern OUTPUT = Pattern.compile("\"output_tokens\":(\\d+)");
+  private static final Pattern REQUEST = Pattern.compile("\"requestId\":\"([^\"]+)\"");
+  private static final Pattern USER_TEXT = Pattern.compile("\"message\":\\{\"role\":\"user\",\"content\":\"((?:[^\"\\\\]|\\\\.)*)\"");
+
+  private static final Pattern MODEL = Pattern.compile("\"model\":\"([^\"]+)\"");
+  private static final Pattern INPUT = Pattern.compile("\"input_tokens\":(\\d+)");
+  private static final Pattern CACHE_CREATE = Pattern.compile("\"cache_creation_input_tokens\":(\\d+)");
+  private static final Pattern CACHE_READ = Pattern.compile("\"cache_read_input_tokens\":(\\d+)");
+  private static final Set<String> SHELLS = Set.of("zsh", "-zsh", "bash", "-bash", "sh", "fish", "tmux");
+  private static final int TAIL = 512 * 1024;
+
+  private ClaudeSessions() {}
+
+  /** tmux panes as {id, current path, command}; empty when tmux is not running or not installed. */
+  static List<String[]> panes() {
+    List<String[]> out = new ArrayList<>();
+    String tmux = tmux();
+    if (tmux == null) return out;
+    try {
+      Process p = new ProcessBuilder(tmux, "list-panes", "-a", "-F", "#{pane_id}\t#{pane_current_path}\t#{pane_current_command}")
+          .redirectErrorStream(true).start();
+      String text = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+      if (!p.waitFor(3, TimeUnit.SECONDS) || p.exitValue() != 0) return out;
+      for (String line : text.split("\n")) {
+        String[] f = line.split("\t", 3);
+        if (f.length == 3) out.add(f);
+      }
+    } catch (IOException e) {
+      return out;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+    return out;
+  }
+
+  /** claude-dashboard's per-session state (tmux option @claude_state, set by `claude-dashboard hook`) by session path. */
+  private static volatile java.util.Map<String, String> states = java.util.Map.of();
+
+  /** Re-reads every tmux session's @claude_state; run every 2 s off the EDT. */
+  static void refreshStates() {
+    String tmux = tmux();
+    if (tmux == null) return;
+    try {
+      Process p = new ProcessBuilder(tmux, "list-sessions", "-F", "#{session_path}\t#{@claude_state}").redirectErrorStream(true).start();
+      String text = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+      if (!p.waitFor(3, TimeUnit.SECONDS) || p.exitValue() != 0) { states = java.util.Map.of(); return; }
+      java.util.Map<String, String> m = new java.util.HashMap<>();
+      for (String line : text.split("\n")) {
+        String[] f = line.split("\t", 2);
+        if (f.length == 2 && !f[1].isEmpty()) m.merge(f[0], f[1], (x, y) -> rank(x) >= rank(y) ? x : y);
+      }
+      states = m;
+    } catch (IOException e) {
+      states = java.util.Map.of();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  private static int rank(String st) {
+    return "waiting".equals(st) ? 2 : "active".equals(st) ? 1 : 0;
+  }
+
+  /** ❓ / ⏳ / ✓ from claude-dashboard for the project, or null when no session of it reports a state. */
+  static String dashboardStatus(String basePath) {
+    if (basePath == null) return null;
+    for (String path : variants(basePath)) {
+      String st = states.get(path);
+      if (st != null) return "waiting".equals(st) ? "❓" : "active".equals(st) ? "⏳" : "✓";
+    }
+    return null;
+  }
+
+  static Info info(String basePath, List<String[]> panes) {
+    if (basePath == null) return Info.NONE;
+    Set<String> paths = variants(basePath);
+    String pane = "";
+    for (String[] f : panes) {
+      if (paths.contains(f[1]) && !SHELLS.contains(f[2])) {
+        pane = f[0];
+        break;
+      }
+    }
+    String model = "";
+    long context = 0, in = 0, out = 0;
+    Optional<Path> transcript = transcript(paths);
+    if (transcript.isPresent()) {
+      Totals t = totals(transcript.get());
+      in = t.in;
+      out = t.out;
+      String last = lastUsage(transcript.get());
+      if (last != null) {
+        Matcher m = MODEL.matcher(last);
+        if (m.find()) model = m.group(1);
+        context = num(INPUT, last) + num(CACHE_CREATE, last) + num(CACHE_READ, last);
+      }
+    }
+    return new Info(model, context, pane, in, out);
+  }
+
+  // in = new input (input + cache writes); cache reads are re-sent context and would dwarf it
+  private static Totals totals(Path f) {
+    Totals t = TOTALS.computeIfAbsent(f, k -> new Totals());
+    synchronized (t) {
+      try (RandomAccessFile raf = new RandomAccessFile(f.toFile(), "r")) {
+        long len = raf.length();
+        if (len < t.offset) { // rewritten: start over
+          t.offset = t.in = t.out = 0;
+          t.seen.clear();
+        }
+        if (len == t.offset) return t;
+        byte[] buf = new byte[(int) Math.min(len - t.offset, 64L << 20)];
+        raf.seek(t.offset);
+        raf.readFully(buf);
+        String text = new String(buf, StandardCharsets.UTF_8);
+        int end = text.lastIndexOf('\n'); // keep a half-written last line for the next round
+        if (end < 0) return t;
+        for (String l : text.substring(0, end).split("\n")) {
+          if (!l.contains("\"type\":\"assistant\"") || !l.contains("\"usage\"")) continue;
+          Matcher r = REQUEST.matcher(l);
+          if (r.find() && !t.seen.add(r.group(1))) continue;
+          t.in += num(INPUT, l) + num(CACHE_CREATE, l);
+          t.out += num(OUTPUT, l);
+        }
+        t.offset += text.substring(0, end + 1).getBytes(StandardCharsets.UTF_8).length;
+      } catch (IOException ignored) {
+        // retry next round
+      }
+      return t;
+    }
+  }
+
+  /** Last user prompts of the project's newest transcript, oldest first. */
+  static List<String> recentPrompts(String basePath, int n) {
+    List<String> out = new ArrayList<>();
+    Optional<Path> f = transcript(variants(basePath));
+    if (f.isEmpty()) return out;
+    try (RandomAccessFile raf = new RandomAccessFile(f.get().toFile(), "r")) {
+      long len = raf.length(), from = Math.max(0, len - (4L << 20));
+      byte[] buf = new byte[(int) (len - from)];
+      raf.seek(from);
+      raf.readFully(buf);
+      String[] lines = new String(buf, StandardCharsets.UTF_8).split("\n");
+      for (int i = lines.length - 1; i >= 0 && out.size() < n; i--) {
+        Matcher m = USER_TEXT.matcher(lines[i]);
+        if (!lines[i].contains("\"isMeta\":true") && m.find()) {
+          String s = unescape(m.group(1)).trim();
+          if (!s.isEmpty() && !s.startsWith("<")) out.add(0, s.length() > 500 ? s.substring(0, 500) + "…" : s);
+        }
+      }
+    } catch (IOException ignored) {
+      // no prompts
+    }
+    return out;
+  }
+
+  private static String unescape(String s) {
+    StringBuilder b = new StringBuilder();
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c != '\\' || i + 1 >= s.length()) { b.append(c); continue; }
+      char n = s.charAt(++i);
+      switch (n) {
+        case 'n' -> b.append('\n');
+        case 't' -> b.append('\t');
+        case 'u' -> {
+          if (i + 4 < s.length()) { b.append((char) Integer.parseInt(s.substring(i + 1, i + 5), 16)); i += 4; }
+        }
+        default -> b.append(n);
+      }
+    }
+    return b.toString();
+  }
+
+  /** Types `/compact` and Enter into the pane. */
+  static boolean compact(String pane) {
+    String tmux = tmux();
+    if (tmux == null || pane.isEmpty()) return false;
+    try {
+      Process a = new ProcessBuilder(tmux, "send-keys", "-t", pane, "-l", "/compact").start();
+      if (!a.waitFor(3, TimeUnit.SECONDS) || a.exitValue() != 0) return false;
+      Thread.sleep(300); // text and Enter in one burst is taken as a paste and not submitted
+      Process b = new ProcessBuilder(tmux, "send-keys", "-t", pane, "Enter").start();
+      return b.waitFor(3, TimeUnit.SECONDS) && b.exitValue() == 0;
+    } catch (IOException e) {
+      return false;
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return false;
+    }
+  }
+
+  static String shortModel(String m) {
+    return m.startsWith("claude-") ? m.substring(7) : m;
+  }
+
+  static String tokens(long n) {
+    return n == 0 ? "" : n < 1000 ? String.valueOf(n) : (n + 500) / 1000 + "k";
+  }
+
+  // An IDE started from Finder has no Homebrew PATH
+  private static String tmux() {
+    for (String c : new String[]{"/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"}) {
+      if (Files.isExecutable(Path.of(c))) return c;
+    }
+    return null;
+  }
+
+  // /tmp is /private/tmp on macOS; tmux reports the real path
+  private static Set<String> variants(String basePath) {
+    Set<String> s = new LinkedHashSet<>();
+    s.add(basePath);
+    try {
+      s.add(Path.of(basePath).toRealPath().toString());
+    } catch (IOException ignored) {
+      // a project folder that is gone keeps only its own path
+    }
+    return s;
+  }
+
+  // Claude Code names the folder after the launch directory with every non-alphanumeric character turned into '-'
+  private static Optional<Path> transcript(Set<String> paths) {
+    Path root = Path.of(System.getProperty("user.home"), ".claude", "projects");
+    for (String p : paths) {
+      Path dir = root.resolve(p.replaceAll("[^A-Za-z0-9]", "-"));
+      if (!Files.isDirectory(dir)) continue;
+      try (Stream<Path> s = Files.list(dir)) {
+        Optional<Path> newest = s.filter(f -> f.toString().endsWith(".jsonl"))
+            .max(Comparator.comparingLong(f -> f.toFile().lastModified()));
+        if (newest.isPresent()) return newest;
+      } catch (IOException ignored) {
+        // unreadable folder: try the next path
+      }
+    }
+    return Optional.empty();
+  }
+
+  // Last assistant line with real usage; reads only the tail of the file
+  private static String lastUsage(Path f) {
+    try (RandomAccessFile raf = new RandomAccessFile(f.toFile(), "r")) {
+      long len = raf.length(), from = Math.max(0, len - TAIL);
+      byte[] buf = new byte[(int) (len - from)];
+      raf.seek(from);
+      raf.readFully(buf);
+      String[] lines = new String(buf, StandardCharsets.UTF_8).split("\n");
+      for (int i = lines.length - 1; i >= 0; i--) {
+        String l = lines[i];
+        if (l.contains("\"type\":\"assistant\"") && l.contains("\"usage\"") && !l.contains("\"model\":\"<synthetic>\"")) return l;
+      }
+    } catch (IOException ignored) {
+      // transcript rotated or locked: no data this round
+    }
+    return null;
+  }
+
+  private static long num(Pattern p, String s) {
+    Matcher m = p.matcher(s);
+    return m.find() ? Long.parseLong(m.group(1)) : 0;
+  }
+}
