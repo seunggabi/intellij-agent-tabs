@@ -139,7 +139,7 @@ final class Hibernate {
 
   /** Closes the window and remembers the folder. Returns false (and does nothing) with unsaved changes. */
   static boolean hibernate(Project p) {
-    if (p.isDisposed() || p.getBasePath() == null || unsaved(p)) return false;
+    if (p.isDisposed() || p.getBasePath() == null || BranchTitleInfoProvider.home(p) || unsaved(p)) return false;
     String path = p.getBasePath();
     ApplicationManager.getApplication().invokeLater(() -> {
       if (!p.isDisposed() && ProjectManager.getInstance().closeAndDispose(p)) add(path);
@@ -149,7 +149,7 @@ final class Hibernate {
 
   /** Idle long enough, agent idle (✓), nothing unsaved, not the window in use, not the last window. */
   static boolean qualifies(Project p, boolean frameActive, long idleSince) {
-    if (p.isDisposed() || frameActive || open() < 2) return false;
+    if (p.isDisposed() || frameActive || open() < 2 || BranchTitleInfoProvider.home(p)) return false;
     long minutes = Math.max(1, AdvancedSettings.getInt("branch.tab.hibernate.minutes"));
     if (System.currentTimeMillis() - idleSince < minutes * 60_000L) return false;
     if (!"✓".equals(BranchTitleInfoProvider.status(p))) return false;
