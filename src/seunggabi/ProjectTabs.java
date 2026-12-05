@@ -8,6 +8,7 @@ import com.intellij.openapi.keymap.KeymapManager;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.options.advanced.AdvancedSettings;
 import com.intellij.openapi.project.Project;
+import com.intellij.openapi.project.ProjectManager;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.util.SystemInfo;
 import com.intellij.openapi.wm.IdeFocusManager;
@@ -190,6 +191,7 @@ final class ProjectTabs {
     if (!(ev instanceof KeyEvent k) || k.getID() != KeyEvent.KEY_PRESSED || k.isConsumed()) return false;
     if ((k.getModifiersEx() & (InputEvent.CTRL_DOWN_MASK | InputEvent.META_DOWN_MASK | InputEvent.ALT_DOWN_MASK)) == 0) return false;
     if (!AdvancedSettings.getBoolean("branch.tab.shortcuts")) return false;
+    if (digit(k)) return true;
     for (String id : KeymapManager.getInstance().getActiveKeymap().getActionIds(KeyStroke.getKeyStrokeForEvent(k))) {
       if (!id.startsWith("BranchTab.")) continue;
       AnAction a = ActionManager.getInstance().getAction(id);
@@ -199,6 +201,31 @@ final class ProjectTabs {
       return true;
     }
     return false;
+  }
+
+  /**
+   * Cmd+1..8 = n-th tab, Cmd+9 = last, taken before the tool window keys (Cmd+1 = Project) and the terminal. With one
+   * project window, or no such tab, the key is left alone so the tool window shortcut still works.
+   */
+  private static boolean digit(KeyEvent k) {
+    int code = k.getKeyCode();
+    if (code < KeyEvent.VK_1 || code > KeyEvent.VK_9) return false;
+    int mods = k.getModifiersEx() & (InputEvent.CTRL_DOWN_MASK | InputEvent.META_DOWN_MASK | InputEvent.ALT_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
+    if (mods != InputEvent.META_DOWN_MASK) return false;
+    Project[] open = ProjectManager.getInstance().getOpenProjects();
+    if (open.length < 2) return false;
+    Project p = open[0];
+    for (Project o : open) {
+      JFrame f = WindowManager.getInstance().getFrame(o);
+      if (f != null && f.isActive()) p = o;
+    }
+    List<Tab> tabs = tabs(p);
+    if (tabs.size() < 2) return false;
+    int i = code == KeyEvent.VK_9 ? tabs.size() - 1 : code - KeyEvent.VK_1;
+    if (i >= tabs.size()) return false;
+    k.consume();
+    if (i != current(tabs, p)) focus(tabs.get(i).project());
+    return true;
   }
 
   /** Brings the project's window (its tab, when merged) to the front. */

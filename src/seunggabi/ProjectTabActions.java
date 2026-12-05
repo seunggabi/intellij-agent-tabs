@@ -12,7 +12,7 @@ import com.intellij.openapi.project.Project;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Browser-style tab switching: Cmd+1..8 = n-th tab, Cmd+9 = last, Ctrl+Cmd+→ / ← (or ] / [) = next / previous. */
+/** Browser-style tab switching: Cmd+1..8 = n-th tab, Cmd+9 = last (see ProjectTabs.digit), Ctrl+Cmd+→ / ← (or ] / [) = next / previous. */
 public abstract class ProjectTabActions extends DumbAwareAction {
   /** Index to switch to, or -1. */
   abstract int target(int current, int size);
@@ -110,6 +110,7 @@ public abstract class ProjectTabActions extends DumbAwareAction {
     @Override public List<AnAction> promote(List<? extends AnAction> actions, DataContext context) {
       List<AnAction> out = new ArrayList<>();
       for (AnAction a : actions) if (a instanceof ProjectTabActions) out.add(a);
+      for (AnAction a : actions) if (!(a instanceof ProjectTabActions)) out.add(a);
       return out;
     }
   }
