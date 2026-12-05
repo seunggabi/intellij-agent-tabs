@@ -1,12 +1,15 @@
 package seunggabi;
 
+import com.intellij.ide.impl.ProjectUtil;
 import com.intellij.openapi.options.advanced.AdvancedSettings;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.startup.ProjectActivity;
 import com.intellij.openapi.util.Disposer;
+import com.intellij.openapi.util.Key;
 import com.intellij.openapi.wm.ToolWindow;
 import com.intellij.openapi.wm.ToolWindowManager;
 import com.intellij.openapi.wm.WindowManager;
+import com.intellij.ui.SystemNotifications;
 import com.intellij.ui.content.Content;
 import kotlin.Unit;
 import kotlin.coroutines.Continuation;
@@ -18,28 +21,56 @@ import java.nio.file.Path;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Appends `⏳|✓ <branch>` to the project frame title. ⏳ comes from terminal tab titles set by the shell. */
+/** Appends `[●] ⏳|✓ <branch>` to the project frame title. ⏳ comes from terminal tab titles set by the shell. */
 public final class BranchTitleInfoProvider implements ProjectActivity {
+  /** Per project: the suffix last applied, the last status, and whether a ⏳→✓ finish has not been looked at yet. */
+  static final class State {
+    String applied = "";
+    String status = "";
+    boolean unseen;
+  }
+
+  private static final Key<State> STATE = Key.create("branch.title.state");
+
   @Override public Object execute(Project p, Continuation<? super Unit> c) {
+    State s = new State();
+    p.putUserData(STATE, s);
     // The IDE rewrites the frame title on its own events, so poll and re-apply instead of subscribing to them.
-    String[] applied = {""};
-    Timer t = new Timer(1000, e -> refresh(p, applied));
+    Timer t = new Timer(1000, e -> refresh(p, s));
     t.start();
     Disposer.register(p, t::stop);
+    ProjectTabs.start();
     return Unit.INSTANCE;
   }
 
-  private static void refresh(Project p, String[] applied) {
+  static boolean unseen(Project p) {
+    State s = p.getUserData(STATE);
+    return s != null && s.unseen;
+  }
+
+  private static void refresh(Project p, State s) {
     if (p.isDisposed()) return;
     JFrame f = WindowManager.getInstance().getFrame(p);
     if (f == null) return;
     String b = branch(p);
-    String suffix = b.isEmpty() ? "" : " — " + status(p) + " " + alias(b);
+    String st = status(p);
+    if (f.isActive()) s.unseen = false;
+    else if ("⏳".equals(s.status) && "✓".equals(st)) finished(p, s, b);
+    s.status = st;
+    String suffix = b.isEmpty() ? "" : " — " + (s.unseen ? "● " : "") + st + " " + alias(b);
     String title = f.getTitle() == null ? "" : f.getTitle();
-    String base = !applied[0].isEmpty() && title.endsWith(applied[0])
-        ? title.substring(0, title.length() - applied[0].length()) : title;
-    applied[0] = suffix;
+    String base = !s.applied.isEmpty() && title.endsWith(s.applied)
+        ? title.substring(0, title.length() - s.applied.length()) : title;
+    s.applied = suffix;
     if (!title.equals(base + suffix)) f.setTitle(base + suffix);
+  }
+
+  // A background project's terminal went idle: mark the tab and, if enabled, raise a macOS notification that opens it
+  private static void finished(Project p, State s, String branch) {
+    s.unseen = true;
+    if (!AdvancedSettings.getBoolean("branch.tab.notify")) return;
+    SystemNotifications.getInstance().notify("Branch Tab Title", "✓ " + p.getName(),
+        branch.isEmpty() ? "Terminal is idle" : alias(branch), () -> ProjectUtil.focusProjectWindow(p, true));
   }
 
   // Settings → Advanced Settings → Branch Title. Empty, non-matching or invalid regex → full branch name
@@ -65,7 +96,7 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
   }
 
   // Read HEAD directly to avoid a git4idea dependency. In a worktree `.git` is a `gitdir: …` file
-  private static String branch(Project p) {
+  static String branch(Project p) {
     try {
       Path git = Path.of(p.getBasePath(), ".git");
       if (Files.isRegularFile(git)) {

@@ -1,7 +1,7 @@
 <idea-plugin>
   <id>seunggabi.branch-title</id>
   <name>Branch Tab Title</name>
-  <version>0.1.2</version>
+  <version>0.2.0</version>
   <vendor url="https://github.com/seunggabi/intellij-branch-tab-title">seunggabi</vendor>
   <idea-version since-build="253"/>
   <description><![CDATA[
@@ -11,13 +11,59 @@
       <li>Branch is read from <code>.git/HEAD</code> (worktrees supported).</li>
       <li>Shorten branch names with your own regex: Settings → Advanced Settings → Branch Title.</li>
       <li>⏳ appears while any terminal tab of the project has a title starting with ⏳ (set it from your shell, see README).</li>
+      <li>● and a macOS notification when a background project's terminal goes from ⏳ to ✓ (an agent finished).</li>
+      <li>Release-branch projects are moved behind the others in the macOS window tab bar.</li>
+      <li>Browser-style tab switching: ⌘1…⌘8, ⌘9 = last, ⌃⌘] / ⌃⌘[ = next / previous, ⌃⌘J = next finished (●) tab.</li>
     </ul>
   ]]></description>
-  <change-notes><![CDATA[0.1.2 — no internal API: title is set on the project frame.<br>0.1.1 — fix: title kept updating only on the first value on macOS; poller now starts per project.<br>0.1.0 — first release.]]></change-notes>
+  <change-notes><![CDATA[0.2.0 — release-branch tabs sort to the back; ⌘1…⌘9, ⌃⌘] / ⌃⌘[ tab switching; ● and notification when a background terminal finishes.<br>0.1.2 — no internal API: title is set on the project frame.<br>0.1.1 — fix: title kept updating only on the first value on macOS; poller now starts per project.<br>0.1.0 — first release.]]></change-notes>
   <depends>com.intellij.modules.platform</depends>
   <extensions defaultExtensionNs="com.intellij">
     <postStartupActivity implementation="seunggabi.BranchTitleInfoProvider"/>
     <advancedSetting id="branch.title.regex" default="" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.title.replacement" default="$0" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
+    <advancedSetting id="branch.tab.sort" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
+    <advancedSetting id="branch.tab.release.regex" default="^release([/-].*)?$" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
+    <advancedSetting id="branch.tab.notify" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
+    <actionPromoter implementation="seunggabi.ProjectTabActions$Promoter"/>
   </extensions>
+  <actions>
+    <action id="BranchTab.Tab1" class="seunggabi.ProjectTabActions$Tab1" text="Go to Project Tab 1">
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 1"/>
+    </action>
+    <action id="BranchTab.Tab2" class="seunggabi.ProjectTabActions$Tab2" text="Go to Project Tab 2">
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 2"/>
+    </action>
+    <action id="BranchTab.Tab3" class="seunggabi.ProjectTabActions$Tab3" text="Go to Project Tab 3">
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 3"/>
+    </action>
+    <action id="BranchTab.Tab4" class="seunggabi.ProjectTabActions$Tab4" text="Go to Project Tab 4">
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 4"/>
+    </action>
+    <action id="BranchTab.Tab5" class="seunggabi.ProjectTabActions$Tab5" text="Go to Project Tab 5">
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 5"/>
+    </action>
+    <action id="BranchTab.Tab6" class="seunggabi.ProjectTabActions$Tab6" text="Go to Project Tab 6">
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 6"/>
+    </action>
+    <action id="BranchTab.Tab7" class="seunggabi.ProjectTabActions$Tab7" text="Go to Project Tab 7">
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 7"/>
+    </action>
+    <action id="BranchTab.Tab8" class="seunggabi.ProjectTabActions$Tab8" text="Go to Project Tab 8">
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 8"/>
+    </action>
+    <action id="BranchTab.Last" class="seunggabi.ProjectTabActions$Last" text="Go to Last Project Tab">
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 9"/>
+    </action>
+    <action id="BranchTab.Next" class="seunggabi.ProjectTabActions$Next" text="Next Project Tab">
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta CLOSE_BRACKET"/>
+    </action>
+    <action id="BranchTab.Previous" class="seunggabi.ProjectTabActions$Previous" text="Previous Project Tab">
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta OPEN_BRACKET"/>
+    </action>
+    <action id="BranchTab.NextFinished" class="seunggabi.ProjectTabActions$NextFinished" text="Go to Next Finished Project Tab"
+            description="Next project whose terminal went from ⏳ to ✓ while in the background (●)">
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta J"/>
+    </action>
+  </actions>
 </idea-plugin>
