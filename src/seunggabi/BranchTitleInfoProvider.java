@@ -202,11 +202,14 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
 
   // Settings → Advanced Settings → Branch Title. Empty, non-matching or invalid regex → full branch name
   private static String alias(String b) {
-    String re = AdvancedSettings.getString("branch.title.regex");
+    return alias(b, AdvancedSettings.getString("branch.title.regex"), AdvancedSettings.getString("branch.title.replacement"));
+  }
+
+  static String alias(String b, String re, String replacement) {
     if (re.isBlank()) return b;
     try {
       Matcher m = Pattern.compile(re).matcher(b);
-      return m.find() ? m.replaceFirst(AdvancedSettings.getString("branch.title.replacement")) : b;
+      return m.find() ? m.replaceFirst(replacement) : b;
     } catch (RuntimeException e) {
       return b;
     }
@@ -224,9 +227,15 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
     if (tw == null) return "✓";
     String dash = ClaudeSessions.dashboardStatus(p.getBasePath()); // claude-dashboard hooks, no terminal title setup needed
     if (dash != null) return dash;
-    String st = "✓"; // ❓ (an agent waits for input) wins over ⏳ (working)
-    for (Content c : tw.getContentManager().getContents()) {
-      String n = c.getDisplayName();
+    List<String> names = new java.util.ArrayList<>();
+    for (Content c : tw.getContentManager().getContents()) names.add(c.getDisplayName());
+    return titleStatus(names);
+  }
+
+  /** ❓ (an agent waits for input) wins over ⏳ (working) among terminal tab titles; ✓ when neither starts one. */
+  static String titleStatus(List<String> titles) {
+    String st = "✓";
+    for (String n : titles) {
       if (n == null) continue;
       if (n.startsWith("❓")) return "❓";
       if (n.startsWith("⏳")) st = "⏳";

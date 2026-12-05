@@ -1,0 +1,56 @@
+package seunggabi;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ProjectTabsTest {
+  private static final Pattern RELEASE = ProjectTabs.releasePattern("^release([/-].*)?$");
+
+  // tab = project name, branches by project
+  private static final Map<String, String> BRANCH = Map.of(
+      "d", "release", "a", "feature/x", "C", "main", "b", "release/1.2", "e", "release-2026", "f", "releases");
+  private static final Function<String, String> NAME = s -> s;
+  private static final Predicate<String> REL = s -> RELEASE.matcher(BRANCH.get(s)).find();
+
+  @Test void defaultReleasePattern() {
+    assertTrue(RELEASE.matcher("release").find());
+    assertTrue(RELEASE.matcher("release/1.2").find());
+    assertTrue(RELEASE.matcher("release-2026").find());
+    assertFalse(RELEASE.matcher("releases").find());
+    assertFalse(RELEASE.matcher("feature/release").find());
+  }
+
+  @Test void blankOrInvalidPatternIsNull() {
+    assertNull(ProjectTabs.releasePattern(""));
+    assertNull(ProjectTabs.releasePattern("  "));
+    assertNull(ProjectTabs.releasePattern("(["));
+  }
+
+  @Test void releaseTabsGoLastSortedByNameCaseInsensitive() {
+    assertEquals(List.of("a", "C", "f", "b", "d", "e"), ProjectTabs.order(List.of("d", "a", "e", "C", "b", "f"), NAME, REL, true));
+  }
+
+  @Test void manualOrderIsKeptInsideEachHalf() {
+    assertEquals(List.of("f", "C", "a", "e", "d", "b"), ProjectTabs.order(List.of("e", "f", "d", "C", "a", "b"), NAME, REL, false));
+  }
+
+  @Test void alreadySortedStaysTheSame() {
+    List<String> tabs = List.of("a", "C", "d");
+    assertEquals(tabs, ProjectTabs.order(tabs, NAME, REL, true));
+  }
+
+  @Test void groupKeyIgnoresOrderButNotReleaseState() {
+    String k = ProjectTabs.groupKey(List.of("a", "d", "C"), NAME, REL);
+    assertEquals(k, ProjectTabs.groupKey(List.of("d", "C", "a"), NAME, REL));
+    assertEquals("C,a|d", k);
+    assertNotEquals(k, ProjectTabs.groupKey(List.of("a", "d", "C"), NAME, s -> s.equals("a")));
+    assertNotEquals(k, ProjectTabs.groupKey(List.of("a", "d"), NAME, REL));
+  }
+}

@@ -82,17 +82,22 @@ final class ClaudeSessions {
       Process p = new ProcessBuilder(tmux, "list-sessions", "-F", "#{session_path}\t#{@claude_state}").redirectErrorStream(true).start();
       String text = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
       if (!p.waitFor(3, TimeUnit.SECONDS) || p.exitValue() != 0) { states = java.util.Map.of(); return; }
-      java.util.Map<String, DashState> m = new java.util.HashMap<>();
-      for (String line : text.split("\n")) {
-        String[] f = line.split("\t", 2);
-        if (f.length == 2 && !f[1].isEmpty()) m.merge(f[0], parseState(f[1].trim()), ClaudeSessions::stronger);
-      }
-      states = m;
+      states = parseSessions(text);
     } catch (IOException e) {
       states = java.util.Map.of();
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
     }
+  }
+
+  /** `tmux list-sessions -F '#{session_path}\t#{@claude_state}'` output → state by session path; sessions without a state are left out. */
+  static java.util.Map<String, DashState> parseSessions(String text) {
+    java.util.Map<String, DashState> m = new java.util.HashMap<>();
+    for (String line : text.split("\n")) {
+      String[] f = line.split("\t", 2);
+      if (f.length == 2 && !f[1].isBlank()) m.merge(f[0], parseState(f[1].trim()), ClaudeSessions::stronger);
+    }
+    return m;
   }
 
   /** `waiting:1765000000` → (waiting, 1765000000); a missing or bad epoch is 0. */
@@ -106,35 +111,42 @@ final class ClaudeSessions {
   }
 
   // Two sessions in one folder: the more urgent state wins; between equals, the one that has been in it longest
-  private static DashState stronger(DashState x, DashState y) {
+  static DashState stronger(DashState x, DashState y) {
     int a = rank(x.state()), b = rank(y.state());
     if (a != b) return a > b ? x : y;
     if (x.since() == 0) return y;
     return y.since() == 0 || x.since() <= y.since() ? x : y;
   }
 
-  private static int rank(String st) {
+  static int rank(String st) {
     return "waiting".equals(st) ? 2 : "active".equals(st) ? 1 : 0;
   }
 
   /** ❓ / ⏳ / ✓ from claude-dashboard for the project, or null when no session of it reports a state. */
   static String dashboardStatus(String basePath) {
+    DashState d = find(states, basePath);
+    return d == null ? null : mark(d.state());
+  }
+
+  /** waiting → ❓, active → ⏳, anything else (idle) → ✓. */
+  static String mark(String state) {
+    return "waiting".equals(state) ? "❓" : "active".equals(state) ? "⏳" : "✓";
+  }
+
+  /** The state of the session at the project folder, by its path as given or resolved (/tmp → /private/tmp); null when none. */
+  static DashState find(java.util.Map<String, DashState> byPath, String basePath) {
     if (basePath == null) return null;
     for (String path : variants(basePath)) {
-      DashState d = states.get(path);
-      if (d != null) return "waiting".equals(d.state()) ? "❓" : "active".equals(d.state()) ? "⏳" : "✓";
+      DashState d = byPath.get(path);
+      if (d != null) return d;
     }
     return null;
   }
 
   /** Epoch seconds since claude-dashboard reports the project as waiting for input; 0 when not waiting or unknown. */
   static long waitingSince(String basePath) {
-    if (basePath == null) return 0;
-    for (String path : variants(basePath)) {
-      DashState d = states.get(path);
-      if (d != null) return "waiting".equals(d.state()) ? d.since() : 0;
-    }
-    return 0;
+    DashState d = find(states, basePath);
+    return d != null && "waiting".equals(d.state()) ? d.since() : 0;
   }
 
   private static final Pattern LIMIT = Pattern.compile("\"(five_hour|seven_day)\"\\s*:\\s*\\{([^}]*)}");
@@ -327,7 +339,7 @@ final class ClaudeSessions {
   }
 
   // /tmp is /private/tmp on macOS; tmux reports the real path
-  private static Set<String> variants(String basePath) {
+  static Set<String> variants(String basePath) {
     Set<String> s = new LinkedHashSet<>();
     s.add(basePath);
     try {
