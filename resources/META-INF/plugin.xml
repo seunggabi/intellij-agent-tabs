@@ -22,7 +22,7 @@
   <depends optional="true" config-file="branch-title-terminal.xml">org.jetbrains.plugins.terminal</depends>
   <extensions defaultExtensionNs="com.intellij">
     <postStartupActivity implementation="seunggabi.BranchTitleInfoProvider"/>
-    <toolWindow id="Project Tabs" anchor="right" icon="AllIcons.Actions.ListFiles" factoryClass="seunggabi.ProjectLoad$Factory"/>
+    <toolWindow id="Project Tabs" anchor="bottom" icon="AllIcons.Actions.ListFiles" factoryClass="seunggabi.ProjectLoad$Factory"/>
     <applicationConfigurable parentId="tools" instance="seunggabi.BranchTabConfigurable" id="seunggabi.branch.tab" displayName="Branch Tab Title"/>
     <advancedSetting id="branch.title.enabled" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.title.load" default="false" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>

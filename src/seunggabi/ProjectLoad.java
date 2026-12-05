@@ -44,7 +44,7 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
 /**
- * Tab manager (right tool window "Project Tabs", Ctrl+Cmd+L). All projects share one JVM heap, so there is no
+ * Tab manager (bottom tool window "Project Tabs", Ctrl+Cmd+L). All projects share one JVM heap, so there is no
  * per-project byte count: open editors and terminals are what a project adds, and closing its editors frees the most
  * without touching terminals. Claude Code model and context come from its transcripts; /compact goes through tmux.
  */
