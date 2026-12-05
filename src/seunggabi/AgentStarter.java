@@ -51,7 +51,7 @@ public final class AgentStarter implements ProjectActivity {
           NotificationType.INFORMATION).notify(p);
     }
     if (cmd.isEmpty()) return;
-    TerminalToolWindowManager.getInstance(p).createNewSession(p.getBasePath(), "Claude", null, true, false)
+    TerminalToolWindowManager.getInstance(p).createShellWidget(p.getBasePath(), "Claude", true, false)
         .sendCommandToExecute(cmd);
   }
 }
