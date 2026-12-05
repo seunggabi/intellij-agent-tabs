@@ -2,7 +2,7 @@
   <id>seunggabi.agent-tabs</id>
   <name>Agent Tabs</name>
   <version>1.2.1</version>
-  <vendor url="https://github.com/seunggabi/intellij-branch-tab-title">seunggabi</vendor>
+  <vendor url="https://github.com/seunggabi/jetbrains-agent-tabs">seunggabi</vendor>
   <idea-version since-build="253"/>
   <description><![CDATA[
     Agent Tabs (formerly Branch Tab Title): project windows as tabs for coding agents. Shows the current Git branch and
