@@ -205,12 +205,12 @@ final class ProjectTabs {
   }
 
   /**
-   * Cmd+1..8 = n-th tab, Cmd+9 = last, taken before the tool window keys (Cmd+1 = Project) and the terminal. With one
+   * Cmd+1..8 = n-th tab, Cmd+9 = last, Cmd+0 = tab manager, taken before the tool window keys (Cmd+1 = Project) and the terminal. With one
    * project window, or no such tab, the key is left alone so the tool window shortcut still works.
    */
   private static boolean digit(KeyEvent k) {
     int code = k.getKeyCode();
-    if (code < KeyEvent.VK_1 || code > KeyEvent.VK_9) return false;
+    if (code < KeyEvent.VK_0 || code > KeyEvent.VK_9) return false;
     int mods = k.getModifiersEx() & (InputEvent.CTRL_DOWN_MASK | InputEvent.META_DOWN_MASK | InputEvent.ALT_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
     if (mods != InputEvent.META_DOWN_MASK) return false;
     Project[] open = ProjectManager.getInstance().getOpenProjects();
@@ -219,6 +219,11 @@ final class ProjectTabs {
     for (Project o : open) {
       JFrame f = WindowManager.getInstance().getFrame(o);
       if (f != null && f.isActive()) p = o;
+    }
+    if (code == KeyEvent.VK_0) { // Cmd+0 = tab manager (instead of the Commit tool window)
+      k.consume();
+      ProjectLoad.Show.toggle(p);
+      return true;
     }
     List<Tab> tabs = tabs(p);
     if (tabs.size() < 2) return false;
