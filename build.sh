@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: ./build.sh [install] — compile against the installed IntelliJ, write dist/branch-title-<version>.jar; `install` copies it into the IDE plugins dir (restart to apply); `release` tags v<version> and publishes a GitHub release
+# Usage: ./build.sh [install] — compile against the installed IntelliJ, write dist/agent-tabs-<version>.jar; `install` copies it into the IDE plugins dir (restart to apply); `release` tags v<version> and publishes a GitHub release
 set -euo pipefail
 cd "$(dirname "$0")"
 IDE="${IDE:-$HOME/Applications/IntelliJ IDEA.app/Contents}"
@@ -12,13 +12,19 @@ VERSION=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' resources/META-INF/plugi
 rm -rf out && mkdir -p out/classes dist
 "$JAVAC" --release 21 -nowarn -encoding UTF-8 -cp "$IDE/lib/*:$IDE/plugins/terminal/lib/*:$IDE/plugins/terminal/lib/modules/*" -d out/classes src/seunggabi/*.java
 cp -R resources/. out/classes/
-JAR="dist/branch-title-${VERSION}.jar"
+JAR="dist/agent-tabs-${VERSION}.jar"
 (cd out/classes && jar cf "../../$JAR" .)
 echo "built: $JAR"
 if [ "${1:-}" = install ]; then
   IDE_VER=$(python3 -c "import json,sys;v=json.load(open(sys.argv[1]))['version'].split('.');print(v[0]+'.'+v[1])" "$IDE/Resources/product-info.json")
-  DEST="$HOME/Library/Application Support/JetBrains/IntelliJIdea${IDE_VER}/plugins/branch-title/lib"
-  mkdir -p "$DEST" && cp "$JAR" "$DEST/branch-title.jar"
+  PLUGINS="$HOME/Library/Application Support/JetBrains/IntelliJIdea${IDE_VER}/plugins"
+  # the old id (Branch Tab Title) must not load next to Agent Tabs: move it aside, never delete
+  if [ -d "$PLUGINS/branch-title" ]; then
+    OLD="/tmp$PLUGINS/branch-title"; [ -e "$OLD" ] && OLD="${OLD}_$(date +%Y%m%d_%H%M%S)"
+    mkdir -p "$(dirname "$OLD")" && mv "$PLUGINS/branch-title" "$OLD" && echo "moved old plugin to: $OLD"
+  fi
+  DEST="$PLUGINS/agent-tabs/lib"
+  mkdir -p "$DEST" && cp "$JAR" "$DEST/agent-tabs.jar"
   echo "installed: $DEST — restart the IDE"
 fi
 if [ "${1:-}" = release ]; then

@@ -144,7 +144,7 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
       if (ctx < k * 1000L) { s.compactHinted = false; return; }
       if (s.compactHinted || !"✓".equals(st) || !AdvancedSettings.getBoolean("branch.tab.notify")) return;
       s.compactHinted = true;
-      SystemNotifications.getInstance().notify("Branch Tab Title", "/compact? " + p.getName(),
+      SystemNotifications.getInstance().notify("Agent Tabs", "/compact? " + p.getName(),
           "Context " + ClaudeSessions.tokens(ctx) + " — Cmd+0 → /compact");
     });
   }
@@ -194,9 +194,9 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
     SystemNotifications n = SystemNotifications.getInstance();
     try { // 2025.3 has no click callback: plain notification there
       n.getClass().getMethod("notify", String.class, String.class, String.class, Runnable.class)
-          .invoke(n, "Branch Tab Title", title, text, (Runnable) () -> ProjectTabs.focus(p));
+          .invoke(n, "Agent Tabs", title, text, (Runnable) () -> ProjectTabs.focus(p));
     } catch (ReflectiveOperationException e) {
-      n.notify("Branch Tab Title", title, text);
+      n.notify("Agent Tabs", title, text);
     }
   }
 

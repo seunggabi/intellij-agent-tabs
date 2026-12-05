@@ -26,9 +26,7 @@ import java.util.concurrent.TimeUnit;
  * action only runs when the user clicks it; commands run in a visible terminal tab.
  */
 public final class Setup implements ProjectActivity {
-  static final String VERSION = "0.4.1";
-  private static final String MOVED = "branch.tab.moved.shown";
-  static final String NEW_HOME = "https://github.com/seunggabi/intellij-agent-tabs";
+  static final String VERSION = "1.0.0";
   private static final String WELCOMED = "branch.tab.welcomed";
   private static final String REPO = "https://github.com/seunggabi/claude-dashboard";
   private static final String TABBING = "AppleWindowTabbingMode";
@@ -36,7 +34,7 @@ public final class Setup implements ProjectActivity {
 
   @Override public Object execute(Project p, Continuation<? super Unit> c) {
     ApplicationManager.getApplication().invokeLater(() -> {
-      if (!moved(p)) welcome(p);
+      welcome(p);
       String dash = dashboard();
       if (dash == null) dashboardMissing(p);
       else if (!hooked()) hookMissing(p, dash);
@@ -73,7 +71,7 @@ public final class Setup implements ProjectActivity {
     if (missingShown || p.isDisposed()) return;
     missingShown = true;
     String brew = brew();
-    Notification n = new Notification("Branch Tab Title", "claude-dashboard is not installed",
+    Notification n = new Notification("Agent Tabs", "claude-dashboard is not installed",
         "It gives each project tab a tmux Claude session: ⏳ / ❓ / ✓ in the title, context and /compact in Project Tabs.",
         NotificationType.INFORMATION);
     n.addAction(NotificationAction.createSimpleExpiring(brew != null ? "Install" : "Open install page", () -> {
@@ -86,26 +84,11 @@ public final class Setup implements ProjectActivity {
   static synchronized void hookMissing(Project p, String dash) {
     if (hookShown || p.isDisposed()) return;
     hookShown = true;
-    Notification n = new Notification("Branch Tab Title", "claude-dashboard hooks are not set up",
+    Notification n = new Notification("Agent Tabs", "claude-dashboard hooks are not set up",
         "Run <code>claude-dashboard setup</code> once so the tabs show when Claude works (⏳) or waits for you (❓).",
         NotificationType.INFORMATION);
     n.addAction(NotificationAction.createSimpleExpiring("Run setup", () -> terminal(p, "'" + dash + "' setup")));
     n.notify(p);
-  }
-
-  /** Once per installation: this plugin is now published as Agent Tabs. Returns true when shown. */
-  static synchronized boolean moved(Project p) {
-    PropertiesComponent props = PropertiesComponent.getInstance();
-    if (props.getBoolean(MOVED) || p.isDisposed()) return false;
-    props.setValue(MOVED, true);
-    props.setValue(WELCOMED, VERSION);
-    welcomeShown = true;
-    Notification n = new Notification("Branch Tab Title", "Branch Tab Title moved to Agent Tabs",
-        "This plugin continues as <b>Agent Tabs</b>. Install it, then uninstall Branch Tab Title. This version keeps working.",
-        NotificationType.INFORMATION);
-    n.addAction(NotificationAction.createSimple("Open Agent Tabs", () -> BrowserUtil.browse(NEW_HOME)));
-    n.notify(p);
-    return true;
   }
 
   /** Getting started, once per plugin version. */
@@ -114,7 +97,7 @@ public final class Setup implements ProjectActivity {
     if (welcomeShown || VERSION.equals(props.getValue(WELCOMED)) || p.isDisposed()) return;
     welcomeShown = true;
     props.setValue(WELCOMED, VERSION);
-    Notification n = new Notification("Branch Tab Title", "Branch Tab Title " + VERSION,
+    Notification n = new Notification("Agent Tabs", "Agent Tabs " + VERSION,
         "⌘1…⌘8 tab, ⌘9 last, ⌘[ / ⌘] previous / next, ⌘' longest waiting, ⌘0 tab manager, ⌘T terminal.<br>"
             + "Idle projects can hibernate and wake from the Project Tabs window.",
         NotificationType.INFORMATION);
@@ -133,7 +116,7 @@ public final class Setup implements ProjectActivity {
     try {
       AgentStarter.run(p, System.getProperty("user.home"), "Setup", cmd);
     } catch (NoClassDefFoundError e) {
-      Messages.showInfoMessage(p, "The Terminal plugin is disabled. Run this in a terminal:\n" + cmd, "Branch Tab Title");
+      Messages.showInfoMessage(p, "The Terminal plugin is disabled. Run this in a terminal:\n" + cmd, "Agent Tabs");
     }
   }
 

@@ -94,7 +94,7 @@ final class Hibernate {
       String st = ClaudeSessions.dashboardStatus(path);
       String prev = lastStatus.put(path, st == null ? "" : st);
       if ("❓".equals(st) && !"❓".equals(prev)) {
-        Notification n = new Notification("Branch Tab Title", name(path) + " is waiting for your input",
+        Notification n = new Notification("Agent Tabs", name(path) + " is waiting for your input",
             "💤 hibernated · " + BranchTitleInfoProvider.branch(path), NotificationType.INFORMATION);
         n.addAction(NotificationAction.createSimpleExpiring("Open", () -> wake(path)));
         n.notify(null);
@@ -212,7 +212,7 @@ final class Hibernate {
 
     @Override public void actionPerformed(AnActionEvent e) {
       List<String> done = hibernateIdleNow();
-      new Notification("Branch Tab Title", done.isEmpty() ? "No project is idle enough to hibernate" : "Hibernated " + String.join(", ", done),
+      new Notification("Agent Tabs", done.isEmpty() ? "No project is idle enough to hibernate" : "Hibernated " + String.join(", ", done),
           "Idle " + AdvancedSettings.getInt("branch.tab.hibernate.minutes") + "+ min, ✓, nothing unsaved"
               + (AdvancedSettings.getBoolean("branch.tab.hibernate.release") ? ", release branch" : ""),
           NotificationType.INFORMATION).notify(e.getProject());

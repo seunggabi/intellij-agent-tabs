@@ -23,7 +23,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
-/** Settings → Tools → Branch Tab Title: one switch per feature. Values live in Advanced Settings (same ids). */
+/** Settings → Tools → Agent Tabs: one switch per feature. Values live in Advanced Settings (same ids). */
 public final class BranchTabConfigurable implements Configurable {
   private final Map<String, JCheckBox> flags = new LinkedHashMap<>();
   private final Map<String, JTextField> texts = new LinkedHashMap<>();
@@ -33,7 +33,7 @@ public final class BranchTabConfigurable implements Configurable {
   private boolean tabsNow;
 
   @Override public String getDisplayName() {
-    return "Branch Tab Title";
+    return "Agent Tabs";
   }
 
   @Override public JComponent createComponent() {
@@ -147,7 +147,7 @@ public final class BranchTabConfigurable implements Configurable {
     tabs.setSelected(tabsNow);
   }
 
-  /** Find Action → "Branch Tab Title Settings" opens this page directly. */
+  /** Find Action → "Agent Tabs Settings" opens this page directly. */
   public static final class Open extends DumbAwareAction {
     @Override public ActionUpdateThread getActionUpdateThread() {
       return ActionUpdateThread.BGT;
