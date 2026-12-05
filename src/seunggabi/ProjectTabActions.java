@@ -1,11 +1,11 @@
 package seunggabi;
 
-import com.intellij.ide.impl.ProjectUtil;
 import com.intellij.openapi.actionSystem.ActionPromoter;
 import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.DataContext;
+import com.intellij.openapi.options.advanced.AdvancedSettings;
 import com.intellij.openapi.project.DumbAwareAction;
 import com.intellij.openapi.project.Project;
 
@@ -21,10 +21,14 @@ public abstract class ProjectTabActions extends DumbAwareAction {
     return ActionUpdateThread.EDT;
   }
 
-  // Disabled with a single project, so Cmd+1.. falls back to the tool window shortcuts
+  // Disabled with a single project or no such tab, so Cmd+1.. falls back to the tool window shortcuts
   @Override public void update(AnActionEvent e) {
     Project p = e.getProject();
-    e.getPresentation().setEnabled(p != null && ProjectTabs.tabs(p).size() > 1);
+    List<ProjectTabs.Tab> tabs = p == null || !AdvancedSettings.getBoolean("branch.tab.shortcuts") ? List.of() : ProjectTabs.tabs(p);
+    int cur = -1;
+    for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).project() == p) cur = i;
+    int i = tabs.size() > 1 ? target(cur, tabs.size()) : -1;
+    e.getPresentation().setEnabled(i >= 0 && i < tabs.size());
   }
 
   @Override public void actionPerformed(AnActionEvent e) {
@@ -34,7 +38,7 @@ public abstract class ProjectTabActions extends DumbAwareAction {
     int cur = -1;
     for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).project() == p) cur = i;
     int i = target(cur, tabs.size());
-    if (i >= 0 && i < tabs.size() && i != cur) ProjectUtil.focusProjectWindow(tabs.get(i).project(), true);
+    if (i >= 0 && i < tabs.size() && i != cur) ProjectTabs.focus(tabs.get(i).project());
   }
 
   abstract static class Nth extends ProjectTabActions {
@@ -68,7 +72,7 @@ public abstract class ProjectTabActions extends DumbAwareAction {
   public static final class NextFinished extends ProjectTabActions {
     @Override public void update(AnActionEvent e) {
       Project p = e.getProject();
-      e.getPresentation().setEnabled(p != null && pick(p) >= 0);
+      e.getPresentation().setEnabled(p != null && AdvancedSettings.getBoolean("branch.tab.shortcuts") && pick(p) >= 0);
     }
 
     @Override int target(int current, int size) {
@@ -79,7 +83,7 @@ public abstract class ProjectTabActions extends DumbAwareAction {
       Project p = e.getProject();
       if (p == null) return;
       int i = pick(p);
-      if (i >= 0) ProjectUtil.focusProjectWindow(ProjectTabs.tabs(p).get(i).project(), true);
+      if (i >= 0) ProjectTabs.focus(ProjectTabs.tabs(p).get(i).project());
     }
 
     private static int pick(Project p) {

@@ -1,6 +1,7 @@
 package seunggabi;
 
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.options.advanced.AdvancedSettings;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Disposer;
@@ -13,7 +14,9 @@ import com.intellij.ui.mac.foundation.MacUtil;
 
 import javax.swing.JFrame;
 import javax.swing.Timer;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -24,8 +27,10 @@ import java.util.regex.PatternSyntaxException;
 final class ProjectTabs {
   record Tab(Project project, JFrame frame, ID window) {}
 
-  private static final int NS_WINDOW_ABOVE = 1, NS_WINDOW_BELOW = -1;
+  private static final long NS_WINDOW_ABOVE = 1, NS_WINDOW_BELOW = -1; // NSWindowOrderingMode is an NSInteger
+  private static final Logger LOG = Logger.getInstance(ProjectTabs.class);
   private static Timer timer;
+  private static boolean redrawBroken;
 
   private ProjectTabs() {}
 
@@ -76,14 +81,14 @@ final class ProjectTabs {
     if (arr == null || ID.NIL.equals(arr)) return out;
     int n = Foundation.invoke(arr, "count").intValue();
     for (int i = 0; i < n; i++) {
-      ID w = Foundation.invoke(arr, "objectAtIndex:", i);
+      ID w = Foundation.invoke(arr, "objectAtIndex:", (long) i);
       for (Tab o : all) if (w.equals(o.window())) out.add(o);
     }
     return out;
   }
 
   static void sortAll() {
-    if (!SystemInfo.isMac || !AdvancedSettings.getBoolean("branch.tab.sort")) return;
+    if (!SystemInfo.isMac || redrawBroken || !AdvancedSettings.getBoolean("branch.tab.sort")) return;
     Pattern release = releasePattern();
     if (release == null) return;
     List<Tab> all = openTabs();
@@ -93,17 +98,33 @@ final class ProjectTabs {
       List<Tab> current = group(t, all);
       seen.addAll(current);
       if (current.size() < 2) continue;
-      // Stable partition keeps the opening (or hand-dragged) order inside each half
+      // A project whose branch is not read yet would be taken as active and moved twice
+      if (!current.stream().allMatch(o -> BranchTitleInfoProvider.ready(o.project()))) continue;
+      // Active (non-release) first, then release; by name in each half, or kept in opening/dragged order
       List<Tab> active = new ArrayList<>(), idle = new ArrayList<>();
       for (Tab o : current) (isRelease(o.project(), release) ? idle : active).add(o);
+      if (AdvancedSettings.getBoolean("branch.tab.sort.by.name")) {
+        Comparator<Tab> byName = Comparator.comparing(o -> o.project().getName(), String.CASE_INSENSITIVE_ORDER);
+        active.sort(byName);
+        idle.sort(byName);
+      }
       List<Tab> desired = new ArrayList<>(active);
       desired.addAll(idle);
-      if (!desired.equals(current)) reorder(t.window(), desired);
+      if (!desired.equals(current)) {
+        LOG.debug("reorder " + names(current) + " -> " + names(desired));
+        reorder(t.window(), desired);
+      }
     }
   }
 
+  private static List<String> names(List<Tab> tabs) {
+    List<String> out = new ArrayList<>();
+    for (Tab t : tabs) out.add(t.project().getName());
+    return out;
+  }
+
   private static boolean isRelease(Project p, Pattern release) {
-    String b = BranchTitleInfoProvider.branch(p);
+    String b = BranchTitleInfoProvider.cachedBranch(p);
     return !b.isEmpty() && release.matcher(b).find();
   }
 
@@ -117,6 +138,15 @@ final class ProjectTabs {
     }
   }
 
+  /** Brings the project's window (its tab, when merged) to the front. */
+  static void focus(Project p) {
+    JFrame f = WindowManager.getInstance().getFrame(p);
+    if (f == null) return;
+    if ((f.getExtendedState() & JFrame.ICONIFIED) != 0) f.setExtendedState(f.getExtendedState() & ~JFrame.ICONIFIED);
+    f.toFront();
+    f.requestFocus();
+  }
+
   // addTabbedWindow:ordered: moves a window that is already in the group; the selected tab is restored after
   private static void reorder(ID anyWindow, List<Tab> desired) {
     List<ID> ids = new ArrayList<>();
@@ -128,11 +158,28 @@ final class ProjectTabs {
       for (int i = 0; i < ids.size(); i++) {
         ID arr = Foundation.invoke(group, "windows");
         if (Foundation.invoke(arr, "count").intValue() != ids.size()) return; // a tab opened or closed meanwhile
-        if (Foundation.invoke(arr, "objectAtIndex:", i).equals(ids.get(i))) continue;
-        if (i == 0) Foundation.invoke(Foundation.invoke(arr, "objectAtIndex:", 0), "addTabbedWindow:ordered:", ids.get(0), NS_WINDOW_BELOW);
+        if (Foundation.invoke(arr, "objectAtIndex:", (long) i).equals(ids.get(i))) continue;
+        if (i == 0) Foundation.invoke(Foundation.invoke(arr, "objectAtIndex:", 0L), "addTabbedWindow:ordered:", ids.get(0), NS_WINDOW_BELOW);
         else Foundation.invoke(ids.get(i - 1), "addTabbedWindow:ordered:", ids.get(i), NS_WINDOW_ABOVE);
       }
       if (selected != null && !ID.NIL.equals(selected)) Foundation.invoke(group, "setSelectedWindow:", selected);
+      ApplicationManager.getApplication().invokeLater(ProjectTabs::redrawTabBars);
     });
+  }
+
+  /**
+   * IntelliJ draws its own tab bar from the native order only when tabs are added, removed, dragged or merged, so a
+   * programmatic move leaves it stale. There is no API for a redraw: call the handler's merge refresh reflectively.
+   * If that fails, stop sorting: a stale bar would make ⌘1…⌘9 jump to tabs other than the ones shown.
+   */
+  private static void redrawTabBars() {
+    try {
+      Method m = Class.forName("com.intellij.ui.mac.MacWinTabsHandlerV2").getDeclaredMethod("updateTabBarsAfterMerge");
+      m.setAccessible(true);
+      m.invoke(null);
+    } catch (ReflectiveOperationException | RuntimeException e) {
+      redrawBroken = true;
+      LOG.warn("Cannot redraw the window tab bar; tab sorting is turned off for this session", e);
+    }
   }
 }

@@ -1,6 +1,5 @@
 package seunggabi;
 
-import com.intellij.ide.impl.ProjectUtil;
 import com.intellij.openapi.options.advanced.AdvancedSettings;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.startup.ProjectActivity;
@@ -27,6 +26,7 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
   static final class State {
     String applied = "";
     String status = "";
+    String branch = "";
     boolean unseen;
   }
 
@@ -43,6 +43,18 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
     return Unit.INSTANCE;
   }
 
+  /** Branch read by the last refresh, so other pollers do not re-read `.git/HEAD`. */
+  static String cachedBranch(Project p) {
+    State s = p.getUserData(STATE);
+    return s == null ? "" : s.branch;
+  }
+
+  /** True once the first refresh has read the branch. */
+  static boolean ready(Project p) {
+    State s = p.getUserData(STATE);
+    return s != null && !s.status.isEmpty();
+  }
+
   static boolean unseen(Project p) {
     State s = p.getUserData(STATE);
     return s != null && s.unseen;
@@ -53,11 +65,12 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
     JFrame f = WindowManager.getInstance().getFrame(p);
     if (f == null) return;
     String b = branch(p);
+    s.branch = b;
     String st = status(p);
     if (f.isActive()) s.unseen = false;
     else if ("⏳".equals(s.status) && "✓".equals(st)) finished(p, s, b);
     s.status = st;
-    String suffix = b.isEmpty() ? "" : " — " + (s.unseen ? "● " : "") + st + " " + alias(b);
+    String suffix = b.isEmpty() || !AdvancedSettings.getBoolean("branch.title.enabled") ? "" : " — " + (s.unseen ? "● " : "") + st + " " + alias(b);
     String title = f.getTitle() == null ? "" : f.getTitle();
     String base = !s.applied.isEmpty() && title.endsWith(s.applied)
         ? title.substring(0, title.length() - s.applied.length()) : title;
@@ -70,7 +83,7 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
     s.unseen = true;
     if (!AdvancedSettings.getBoolean("branch.tab.notify")) return;
     SystemNotifications.getInstance().notify("Branch Tab Title", "✓ " + p.getName(),
-        branch.isEmpty() ? "Terminal is idle" : alias(branch), () -> ProjectUtil.focusProjectWindow(p, true));
+        branch.isEmpty() ? "Terminal is idle" : alias(branch), () -> ProjectTabs.focus(p));
   }
 
   // Settings → Advanced Settings → Branch Title. Empty, non-matching or invalid regex → full branch name
