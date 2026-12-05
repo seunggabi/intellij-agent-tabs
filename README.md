@@ -5,7 +5,7 @@
 [![Release](https://img.shields.io/github/v/release/seunggabi/intellij-agent-tabs)](https://github.com/seunggabi/intellij-agent-tabs/releases/latest)
 [![Stars](https://img.shields.io/github/stars/seunggabi/intellij-agent-tabs?style=social)](https://github.com/seunggabi/intellij-agent-tabs/stargazers)
 
-Marketplace: coming soon (the old Branch Tab Title listing stays on 0.4.x).
+[![JetBrains Marketplace](https://img.shields.io/jetbrains/plugin/v/37068)](https://plugins.jetbrains.com/plugin/37068-agent-tabs) — Settings → Plugins → Marketplace → search **Agent Tabs** (under review at first).
 
 **[⬇ Download latest](https://github.com/seunggabi/intellij-agent-tabs/releases/latest)** · Settings → Plugins → ⚙ → Install Plugin from Disk
 
