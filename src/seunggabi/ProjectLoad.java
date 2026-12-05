@@ -323,7 +323,7 @@ final class ProjectLoad {
         String text = b.toString();
         ApplicationManager.getApplication().invokeLater(() -> {
           com.intellij.openapi.ide.CopyPasteManager.getInstance().setContents(new java.awt.datatransfer.StringSelection(text));
-          new com.intellij.notification.Notification("Branch Tab Title", "Handoff copied: " + name,
+          new com.intellij.notification.Notification("Agent Tabs", "Handoff copied: " + name,
               text.lines().count() + " lines on the clipboard", com.intellij.notification.NotificationType.INFORMATION).notify(project);
         });
       });

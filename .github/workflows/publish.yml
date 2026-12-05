@@ -11,11 +11,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Upload
+        # needs repo variable MARKETPLACE_PLUGIN_ID (the Agent Tabs plugin's Marketplace id)
+        if: vars.MARKETPLACE_PLUGIN_ID != ''
         env:
+          PLUGIN_ID: ${{ vars.MARKETPLACE_PLUGIN_ID }}
           GH_TOKEN: ${{ github.token }}
           TOKEN: ${{ secrets.JETBRAINS_MARKETPLACE_TOKEN }}
           TAG: ${{ inputs.tag }}
         run: |
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.jar' -D dist
-          curl -fsS -H "Authorization: Bearer $TOKEN" -F pluginId=35988 -F "file=@$(ls dist/*.jar)" \
+          curl -fsS -H "Authorization: Bearer $TOKEN" -F "pluginId=$PLUGIN_ID" -F "file=@$(ls dist/*.jar)" \
             https://plugins.jetbrains.com/plugin/uploadPlugin

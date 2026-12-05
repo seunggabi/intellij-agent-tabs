@@ -1,13 +1,13 @@
 <idea-plugin>
-  <id>seunggabi.branch-title</id>
-  <name>Branch Tab Title</name>
-  <version>0.4.1</version>
+  <id>seunggabi.agent-tabs</id>
+  <name>Agent Tabs</name>
+  <version>1.0.0</version>
   <vendor url="https://github.com/seunggabi/intellij-branch-tab-title">seunggabi</vendor>
   <idea-version since-build="253"/>
   <description><![CDATA[
-    <p><b>This plugin moved to Agent Tabs — install it from the Marketplace: <a href="https://github.com/seunggabi/intellij-agent-tabs">github.com/seunggabi/intellij-agent-tabs</a></b></p>
-    Shows the current Git branch and terminal status (⏳ running / ✓ idle) in the project window title,
-    so merged project window tabs on macOS tell you which branch each project is on.
+    Agent Tabs (formerly Branch Tab Title): project windows as tabs for coding agents. Shows the current Git branch and
+    agent / terminal status (⏳ working / ❓ waiting for you / ✓ done) in the project window title, so merged project window
+    tabs on macOS tell you which branch each project is on and which agent needs you.
     <ul>
       <li>Branch is read from <code>.git/HEAD</code> (worktrees supported).</li>
       <li>Shorten branch names with your own regex: Settings → Advanced Settings → Branch Title.</li>
@@ -20,19 +20,19 @@
       <li>Browser-style tab switching: ⌘1…⌘8, ⌘9 = last, ⌃⌘→ / ⌃⌘← (or ⌃⌘] / ⌃⌘[) = next / previous, ⌃⌘J = next finished (●) tab.</li>
     </ul>
   ]]></description>
-  <change-notes><![CDATA[0.4.1 — this plugin moved to Agent Tabs (https://github.com/seunggabi/intellij-agent-tabs); a one-time notification links to it.<br>0.4.0 — one-click setup (install claude-dashboard, run its setup, open windows as tabs) and a getting-started notification; hibernate idle projects (💤, wake from Project Tabs or the ❓ notification); optional auto close editors of idle tabs (off by default).<br>0.3.0 — Cmd+' jumps to the tab waiting longest (❓, else oldest ●); panel shows how long ❓ has waited, PR number and CI per tab (also in the title), and the Claude 5h / 7d rate limits.<br>0.2.0 — release-branch tabs sort to the back; ⌘1…⌘9, ⌃⌘] / ⌃⌘[ tab switching; ● and notification when a background terminal finishes.<br>0.1.2 — no internal API: title is set on the project frame.<br>0.1.1 — fix: title kept updating only on the first value on macOS; poller now starts per project.<br>0.1.0 — first release.]]></change-notes>
+  <change-notes><![CDATA[1.0.0 — renamed to Agent Tabs (new plugin id seunggabi.agent-tabs; uninstall Branch Tab Title). Same features as 0.4.0.<br>0.4.1 — this plugin moved to Agent Tabs (https://github.com/seunggabi/intellij-agent-tabs); a one-time notification links to it.<br>0.4.0 — one-click setup (install claude-dashboard, run its setup, open windows as tabs) and a getting-started notification; hibernate idle projects (💤, wake from Project Tabs or the ❓ notification); optional auto close editors of idle tabs (off by default).<br>0.3.0 — Cmd+' jumps to the tab waiting longest (❓, else oldest ●); panel shows how long ❓ has waited, PR number and CI per tab (also in the title), and the Claude 5h / 7d rate limits.<br>0.2.0 — release-branch tabs sort to the back; ⌘1…⌘9, ⌃⌘] / ⌃⌘[ tab switching; ● and notification when a background terminal finishes.<br>0.1.2 — no internal API: title is set on the project frame.<br>0.1.1 — fix: title kept updating only on the first value on macOS; poller now starts per project.<br>0.1.0 — first release.]]></change-notes>
   <depends>com.intellij.modules.platform</depends>
   <depends optional="true" config-file="branch-title-terminal.xml">org.jetbrains.plugins.terminal</depends>
   <extensions defaultExtensionNs="com.intellij">
     <postStartupActivity implementation="seunggabi.BranchTitleInfoProvider"/>
     <postStartupActivity implementation="seunggabi.Setup"/>
     <toolWindow id="Project Tabs" anchor="bottom" icon="AllIcons.Actions.ListFiles" factoryClass="seunggabi.ProjectLoad$Factory"/>
-    <applicationConfigurable parentId="tools" instance="seunggabi.BranchTabConfigurable" id="seunggabi.branch.tab" displayName="Branch Tab Title"/>
+    <applicationConfigurable parentId="tools" instance="seunggabi.BranchTabConfigurable" id="seunggabi.branch.tab" displayName="Agent Tabs"/>
     <advancedSetting id="branch.title.enabled" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.title.load" default="false" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.tab.agent.autostart" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.tab.agent.command" default="claude" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
-    <notificationGroup id="Branch Tab Title" displayType="BALLOON"/>
+    <notificationGroup id="Agent Tabs" displayType="BALLOON"/>
     <advancedSetting id="branch.tab.shortcuts" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.title.regex" default="" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.title.replacement" default="$0" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
@@ -59,7 +59,7 @@
     </action>
     <action id="BranchTab.Resort" class="seunggabi.ProjectTabActions$Resort" text="Re-sort Project Tabs"
             description="Sort tabs now; otherwise they are sorted only when a tab opens, closes or changes between release and active"/>
-    <action id="BranchTab.Settings" class="seunggabi.BranchTabConfigurable$Open" text="Branch Tab Title Settings…"/>
+    <action id="BranchTab.Settings" class="seunggabi.BranchTabConfigurable$Open" text="Agent Tabs Settings…"/>
     <action id="BranchTab.Tab1" class="seunggabi.ProjectTabActions$Tab1" text="Go to Project Tab 1">
       <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 1"/>
     </action>
