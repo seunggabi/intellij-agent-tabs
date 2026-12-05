@@ -130,7 +130,7 @@ final class ProjectLoad {
   }
 
   static final class Panel implements Disposable {
-    private static final String[] COLUMNS = {"#", "Project", "Branch", "", "Claude", "E/T", "Seen"};
+    private static final String[] COLUMNS = {"#", "Project", "Branch", "", "Claude", "In/Out", "E/T", "Seen"};
     final JComponent root;
     private final Project project;
     private final ToolWindow tw;
@@ -147,7 +147,7 @@ final class ProjectLoad {
       this.tw = tw;
       table.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
       table.setAutoCreateRowSorter(false);
-      int[] widths = {24, 0, 0, 34, 0, 44, 40};
+      int[] widths = {24, 0, 0, 34, 0, 0, 44, 40};
       for (int i = 0; i < widths.length; i++) if (widths[i] > 0) table.getColumnModel().getColumn(i).setMaxWidth(widths[i]);
       table.addMouseListener(new MouseAdapter() {
         @Override public void mouseClicked(MouseEvent ev) {
@@ -164,6 +164,7 @@ final class ProjectLoad {
       }));
       buttons.add(button("Start Agent", this::startAgent));
       buttons.add(button("/compact", this::compact));
+      buttons.add(button("Copy Handoff", this::copyHandoff));
       buttons.add(button("Close Editors", this::closeEditors));
       buttons.add(button("Select Release", this::selectRelease));
       JPanel top = new JPanel();
@@ -239,6 +240,54 @@ final class ProjectLoad {
       }
     }
 
+    // A prompt to continue the selected tab's work elsewhere: where it is, what changed, what was asked
+    private void copyHandoff() {
+      List<Project> s = selected();
+      Project p = s.isEmpty() ? project : s.get(0);
+      String path = p.getBasePath(), branch = BranchTitleInfoProvider.cachedBranch(p), name = p.getName();
+      ClaudeSessions.Info c = claude.getOrDefault(p, ClaudeSessions.Info.NONE);
+      if (path == null) return;
+      ApplicationManager.getApplication().executeOnPooledThread(() -> {
+        StringBuilder b = new StringBuilder("Continue the work below. Read the changed files before editing.\n\n");
+        b.append("Project: ").append(path).append("\nBranch: ").append(branch).append('\n');
+        if (!c.model().isEmpty()) b.append("Previous agent: ").append(c.model()).append(", context ").append(ClaudeSessions.tokens(c.context())).append('\n');
+        List<String> prompts = ClaudeSessions.recentPrompts(path, 5);
+        if (!prompts.isEmpty()) {
+          b.append("\nRecent requests (oldest first):\n");
+          for (String q : prompts) b.append("- ").append(q.replace("\n", "\n  ")).append('\n');
+        }
+        String base = git(path, "rev-parse", "--verify", "-q", "release").isBlank() ? (git(path, "rev-parse", "--verify", "-q", "main").isBlank() ? "" : "main") : "release";
+        section(b, "Uncommitted changes", git(path, "status", "--short"));
+        section(b, "Diff stat", git(path, "diff", "--stat", "HEAD"));
+        if (!base.isEmpty() && !base.equals(branch)) section(b, "Commits on this branch (not in " + base + ")", git(path, "log", "--oneline", "-20", base + "..HEAD"));
+        String text = b.toString();
+        ApplicationManager.getApplication().invokeLater(() -> {
+          com.intellij.openapi.ide.CopyPasteManager.getInstance().setContents(new java.awt.datatransfer.StringSelection(text));
+          new com.intellij.notification.Notification("Branch Tab Title", "Handoff copied: " + name,
+              text.lines().count() + " lines on the clipboard", com.intellij.notification.NotificationType.INFORMATION).notify(project);
+        });
+      });
+    }
+
+    private static void section(StringBuilder b, String title, String body) {
+      if (!body.isBlank()) b.append('\n').append(title).append(":\n```\n").append(body.strip()).append("\n```\n");
+    }
+
+    private static String git(String dir, String... args) {
+      List<String> cmd = new ArrayList<>(List.of("/usr/bin/git", "-C", dir));
+      cmd.addAll(List.of(args));
+      try {
+        Process pr = new ProcessBuilder(cmd).start();
+        String out = new String(pr.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        return pr.waitFor(5, java.util.concurrent.TimeUnit.SECONDS) && pr.exitValue() == 0 ? out : "";
+      } catch (java.io.IOException e) {
+        return "";
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        return "";
+      }
+    }
+
     private void selectRelease() {
       table.clearSelection();
       for (int i = 0; i < rows.size(); i++) if (rows.get(i).release()) table.addRowSelectionInterval(i, i);
@@ -307,7 +356,9 @@ final class ProjectLoad {
           case 2 -> x.branch();
           case 3 -> x.status();
           case 4 -> claude(x.claude());
-          case 5 -> x.editors() + "/" + x.terminals();
+          case 5 -> x.claude().in() + x.claude().out() == 0 ? ""
+              : ClaudeSessions.tokens(x.claude().in()) + "/" + ClaudeSessions.tokens(x.claude().out());
+          case 6 -> x.editors() + "/" + x.terminals();
           default -> ago(x.lastActive());
         };
       }

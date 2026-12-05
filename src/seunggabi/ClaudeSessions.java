@@ -22,9 +22,20 @@ import java.util.stream.Stream;
  * Called off the EDT.
  */
 final class ClaudeSessions {
-  record Info(String model, long context, String pane) {
-    static final Info NONE = new Info("", 0, "");
+  record Info(String model, long context, String pane, long in, long out) {
+    static final Info NONE = new Info("", 0, "", 0, 0);
   }
+
+  /** Running totals per transcript, read on from the last offset; requestId dedupes a response split over lines. */
+  private static final class Totals {
+    long offset, in, out;
+    final Set<String> seen = new java.util.HashSet<>();
+  }
+
+  private static final java.util.Map<Path, Totals> TOTALS = new java.util.concurrent.ConcurrentHashMap<>();
+  private static final Pattern OUTPUT = Pattern.compile("\"output_tokens\":(\\d+)");
+  private static final Pattern REQUEST = Pattern.compile("\"requestId\":\"([^\"]+)\"");
+  private static final Pattern USER_TEXT = Pattern.compile("\"message\":\\{\"role\":\"user\",\"content\":\"((?:[^\"\\\\]|\\\\.)*)\"");
 
   private static final Pattern MODEL = Pattern.compile("\"model\":\"([^\"]+)\"");
   private static final Pattern INPUT = Pattern.compile("\"input_tokens\":(\\d+)");
@@ -68,9 +79,12 @@ final class ClaudeSessions {
       }
     }
     String model = "";
-    long context = 0;
+    long context = 0, in = 0, out = 0;
     Optional<Path> transcript = transcript(paths);
     if (transcript.isPresent()) {
+      Totals t = totals(transcript.get());
+      in = t.in;
+      out = t.out;
       String last = lastUsage(transcript.get());
       if (last != null) {
         Matcher m = MODEL.matcher(last);
@@ -78,7 +92,81 @@ final class ClaudeSessions {
         context = num(INPUT, last) + num(CACHE_CREATE, last) + num(CACHE_READ, last);
       }
     }
-    return new Info(model, context, pane);
+    return new Info(model, context, pane, in, out);
+  }
+
+  // in = new input (input + cache writes); cache reads are re-sent context and would dwarf it
+  private static Totals totals(Path f) {
+    Totals t = TOTALS.computeIfAbsent(f, k -> new Totals());
+    synchronized (t) {
+      try (RandomAccessFile raf = new RandomAccessFile(f.toFile(), "r")) {
+        long len = raf.length();
+        if (len < t.offset) { // rewritten: start over
+          t.offset = t.in = t.out = 0;
+          t.seen.clear();
+        }
+        if (len == t.offset) return t;
+        byte[] buf = new byte[(int) Math.min(len - t.offset, 64L << 20)];
+        raf.seek(t.offset);
+        raf.readFully(buf);
+        String text = new String(buf, StandardCharsets.UTF_8);
+        int end = text.lastIndexOf('\n'); // keep a half-written last line for the next round
+        if (end < 0) return t;
+        for (String l : text.substring(0, end).split("\n")) {
+          if (!l.contains("\"type\":\"assistant\"") || !l.contains("\"usage\"")) continue;
+          Matcher r = REQUEST.matcher(l);
+          if (r.find() && !t.seen.add(r.group(1))) continue;
+          t.in += num(INPUT, l) + num(CACHE_CREATE, l);
+          t.out += num(OUTPUT, l);
+        }
+        t.offset += text.substring(0, end + 1).getBytes(StandardCharsets.UTF_8).length;
+      } catch (IOException ignored) {
+        // retry next round
+      }
+      return t;
+    }
+  }
+
+  /** Last user prompts of the project's newest transcript, oldest first. */
+  static List<String> recentPrompts(String basePath, int n) {
+    List<String> out = new ArrayList<>();
+    Optional<Path> f = transcript(variants(basePath));
+    if (f.isEmpty()) return out;
+    try (RandomAccessFile raf = new RandomAccessFile(f.get().toFile(), "r")) {
+      long len = raf.length(), from = Math.max(0, len - (4L << 20));
+      byte[] buf = new byte[(int) (len - from)];
+      raf.seek(from);
+      raf.readFully(buf);
+      String[] lines = new String(buf, StandardCharsets.UTF_8).split("\n");
+      for (int i = lines.length - 1; i >= 0 && out.size() < n; i--) {
+        Matcher m = USER_TEXT.matcher(lines[i]);
+        if (!lines[i].contains("\"isMeta\":true") && m.find()) {
+          String s = unescape(m.group(1)).trim();
+          if (!s.isEmpty() && !s.startsWith("<")) out.add(0, s.length() > 500 ? s.substring(0, 500) + "…" : s);
+        }
+      }
+    } catch (IOException ignored) {
+      // no prompts
+    }
+    return out;
+  }
+
+  private static String unescape(String s) {
+    StringBuilder b = new StringBuilder();
+    for (int i = 0; i < s.length(); i++) {
+      char c = s.charAt(i);
+      if (c != '\\' || i + 1 >= s.length()) { b.append(c); continue; }
+      char n = s.charAt(++i);
+      switch (n) {
+        case 'n' -> b.append('\n');
+        case 't' -> b.append('\t');
+        case 'u' -> {
+          if (i + 4 < s.length()) { b.append((char) Integer.parseInt(s.substring(i + 1, i + 5), 16)); i += 4; }
+        }
+        default -> b.append(n);
+      }
+    }
+    return b.toString();
   }
 
   /** Types `/compact` and Enter into the pane. */
