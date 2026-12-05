@@ -132,25 +132,38 @@ final class ProjectTabs {
       // A project whose branch is not read yet would be taken as active and moved twice
       if (!current.stream().allMatch(o -> BranchTitleInfoProvider.ready(o.project()))) continue;
       // Active (non-release) first, then release; by name in each half, or kept in opening/dragged order
-      List<Tab> active = new ArrayList<>(), idle = new ArrayList<>();
-      for (Tab o : current) (isRelease(o.project(), release) ? idle : active).add(o);
-      String key = String.join(",", names(active.stream().sorted(Comparator.comparing(o -> o.project().getName())).toList()))
-          + "|" + String.join(",", names(idle.stream().sorted(Comparator.comparing(o -> o.project().getName())).toList()));
+      java.util.function.Function<Tab, String> name = o -> o.project().getName();
+      java.util.function.Predicate<Tab> rel = o -> isRelease(o.project(), release);
+      String key = groupKey(current, name, rel);
       keys.add(key);
       if (!now && settled.contains(key)) continue;
-      if (AdvancedSettings.getBoolean("branch.tab.sort.by.name")) {
-        Comparator<Tab> byName = Comparator.comparing(o -> o.project().getName(), String.CASE_INSENSITIVE_ORDER);
-        active.sort(byName);
-        idle.sort(byName);
-      }
-      List<Tab> desired = new ArrayList<>(active);
-      desired.addAll(idle);
+      List<Tab> desired = order(current, name, rel, AdvancedSettings.getBoolean("branch.tab.sort.by.name"));
       if (!desired.equals(current)) {
         LOG.debug("reorder " + names(current) + " -> " + names(desired));
         reorder(t.window(), desired);
       }
     }
     settled = keys;
+  }
+
+  /** Non-release tabs first, then release ones; each half by name (case-insensitive) or kept in the given order. */
+  static <T> List<T> order(List<T> tabs, java.util.function.Function<T, String> name, java.util.function.Predicate<T> release, boolean byName) {
+    List<T> active = new ArrayList<>(), idle = new ArrayList<>();
+    for (T o : tabs) (release.test(o) ? idle : active).add(o);
+    if (byName) {
+      Comparator<T> c = Comparator.comparing(name, String.CASE_INSENSITIVE_ORDER);
+      active.sort(c);
+      idle.sort(c);
+    }
+    List<T> out = new ArrayList<>(active);
+    out.addAll(idle);
+    return out;
+  }
+
+  /** Same set of tabs and release states → same key, whatever their order: a hand-dragged order is kept until it changes. */
+  static <T> String groupKey(List<T> tabs, java.util.function.Function<T, String> name, java.util.function.Predicate<T> release) {
+    return String.join(",", tabs.stream().filter(release.negate()).map(name).sorted().toList())
+        + "|" + String.join(",", tabs.stream().filter(release).map(name).sorted().toList());
   }
 
   private static List<String> names(List<Tab> tabs) {
@@ -165,7 +178,11 @@ final class ProjectTabs {
   }
 
   static Pattern releasePattern() {
-    String re = AdvancedSettings.getString("branch.tab.release.regex");
+    return releasePattern(AdvancedSettings.getString("branch.tab.release.regex"));
+  }
+
+  /** null when blank or invalid. */
+  static Pattern releasePattern(String re) {
     if (re.isBlank()) return null;
     try {
       return Pattern.compile(re);
