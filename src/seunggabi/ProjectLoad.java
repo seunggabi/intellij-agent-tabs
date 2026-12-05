@@ -269,7 +269,7 @@ final class ProjectLoad {
         }
         String base = git(path, "rev-parse", "--verify", "-q", "release").isBlank() ? (git(path, "rev-parse", "--verify", "-q", "main").isBlank() ? "" : "main") : "release";
         section(b, "Uncommitted changes", git(path, "status", "--short"));
-        section(b, "Diff stat", git(path, "diff", "--stat", "HEAD"));
+        section(b, "Diff stat", git(path, "diff", "--no-ext-diff", "--no-textconv", "--stat", "HEAD"));
         if (!base.isEmpty() && !base.equals(branch)) section(b, "Commits on this branch (not in " + base + ")", git(path, "log", "--oneline", "-20", base + "..HEAD"));
         String text = b.toString();
         ApplicationManager.getApplication().invokeLater(() -> {
@@ -285,7 +285,9 @@ final class ProjectLoad {
     }
 
     private static String git(String dir, String... args) {
-      List<String> cmd = new ArrayList<>(List.of("/usr/bin/git", "-C", dir));
+      // The repository's own config must not run anything: no fsmonitor, hooks, external diff or textconv
+      List<String> cmd = new ArrayList<>(List.of("/usr/bin/git", "-C", dir, "-c", "core.fsmonitor=false",
+          "-c", "core.hooksPath=/dev/null", "-c", "diff.external=", "-c", "core.pager=cat"));
       cmd.addAll(List.of(args));
       try {
         Process pr = new ProcessBuilder(cmd).start();

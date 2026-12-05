@@ -24,7 +24,9 @@ public final class AgentStarter implements ProjectActivity {
 
   // Open project: run it right away when claude-dashboard is installed (setting, on by default)
   @Override public Object execute(Project p, Continuation<? super Unit> c) {
-    if (AdvancedSettings.getBoolean("branch.tab.agent.autostart") && dashboard() != null) {
+    // Never on its own in a project the user has not trusted: the agent would run its hooks and settings
+    if (AdvancedSettings.getBoolean("branch.tab.agent.autostart") && dashboard() != null
+        && com.intellij.ide.trustedProjects.TrustedProjects.isProjectTrusted(p)) {
       ApplicationManager.getApplication().invokeLater(() -> start(p), p.getDisposed());
     }
     return Unit.INSTANCE;
