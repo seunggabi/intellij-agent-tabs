@@ -162,6 +162,7 @@ final class ProjectLoad {
         ProjectTabs.resort();
         refresh();
       }));
+      buttons.add(button("Start Agent", this::startAgent));
       buttons.add(button("/compact", this::compact));
       buttons.add(button("Close Editors", this::closeEditors));
       buttons.add(button("Select Release", this::selectRelease));
@@ -227,6 +228,15 @@ final class ProjectLoad {
     private void go() {
       List<Project> s = selected();
       if (!s.isEmpty()) ProjectTabs.focus(s.get(0));
+    }
+
+    // Terminal plugin is optional: without it there is nowhere to run the agent
+    private void startAgent() {
+      try {
+        for (Project p : selected()) AgentStarter.start(p);
+      } catch (NoClassDefFoundError e) {
+        Messages.showInfoMessage(project, "The Terminal plugin is disabled.", "Start Agent");
+      }
     }
 
     private void selectRelease() {

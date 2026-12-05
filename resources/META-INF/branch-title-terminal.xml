@@ -2,4 +2,7 @@
   <extensions defaultExtensionNs="org.jetbrains.plugins.terminal">
     <allowedActionsProvider implementation="seunggabi.TerminalShortcuts"/>
   </extensions>
+  <extensions defaultExtensionNs="com.intellij">
+    <postStartupActivity implementation="seunggabi.AgentStarter"/>
+  </extensions>
 </idea-plugin>

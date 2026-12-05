@@ -26,6 +26,9 @@
     <applicationConfigurable parentId="tools" instance="seunggabi.BranchTabConfigurable" id="seunggabi.branch.tab" displayName="Branch Tab Title"/>
     <advancedSetting id="branch.title.enabled" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.title.load" default="false" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
+    <advancedSetting id="branch.tab.agent.autostart" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
+    <advancedSetting id="branch.tab.agent.command" default="claude" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
+    <notificationGroup id="Branch Tab Title" displayType="BALLOON"/>
     <advancedSetting id="branch.tab.shortcuts" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.title.regex" default="" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.title.replacement" default="$0" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
