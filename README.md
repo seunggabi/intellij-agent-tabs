@@ -112,6 +112,30 @@ Compiles against the installed IntelliJ (2025.3+) — no Gradle.
 
 - Tested on IntelliJ IDEA 2025.3 (title) and 2026.3 (title + tab manager), macOS, Classic terminal engine. Tab sorting and shortcuts need macOS merged window tabs.
 
+## How it compares
+
+Agent Tabs keeps your full JetBrains IDE: no separate app and no worktrees required. With claude-dashboard, agents run in tmux, so they keep running when the IDE restarts. Tools that solve a similar problem:
+
+Score: fit for "many projects, each with an agent, inside a JetBrains IDE" (subjective, author's opinion, as of 2026-12). "?" means the project's own docs don't say.
+
+| Tool | Form | Keeps your IDE | Worktree required | Agent state shown | Agents | Install | Score |
+|---|---|---|---|---|---|---|---|
+| **Agent Tabs** + [claude-dashboard](https://github.com/seunggabi/claude-dashboard) | IntelliJ plugin + tmux TUI | Yes, works inside it | No | ⏳ working / ❓ waiting / ✓ done on each tab | Claude Code (state via hooks); any CLI via a ⏳ terminal title | Marketplace (under review) or GitHub release; `brew install seunggabi/tap/claude-dashboard` | 8 |
+| [Air in IDEs](https://www.jetbrains.com/air/ides/) (JetBrains, EAP) | JetBrains IDE plugin | Yes, works inside it | No (local by default; worktree and cloud are options) | ? | Codex, Junie, ACP agents; Claude Code via a terminal tab | Bundled in 2026.3; Marketplace for 2026.2 | 6 |
+| [herdr](https://github.com/herdrdev/herdr) | Terminal workspace (TUI) | Runs next to it, in any terminal | No | working / blocked / idle on each pane | Claude Code, Codex, Cursor, OpenCode, Grok, and more | `brew install herdr` | 6 |
+| [Orca](https://github.com/stablyai/orca) | Desktop app (macOS/Windows/Linux) + mobile | Separate app | Yes, a worktree per task | "Needs you" list + notifications | Claude Code, Codex, and other CLI agents | `brew install --cask stablyai/orca/orca` | 5 |
+| [Paseo](https://github.com/getpaseo/paseo) | Desktop, mobile, web app + CLI | Separate app | No (worktree or local workspace) | ? | Claude Code, Codex, Copilot, OpenCode, Pi, and more | [paseo.sh/download](https://paseo.sh/download) or `npm i -g @getpaseo/cli` | 5 |
+| [cmux](https://github.com/manaflow-ai/cmux) | macOS terminal app | Separate terminal | No | Waiting ring + unread notifications (via hooks) | Claude Code, Codex, OpenCode, and more | `brew install --cask cmux` (after `brew tap manaflow-ai/cmux`) | 5 |
+| [Claude Squad](https://github.com/smtg-ai/claude-squad) | TUI (tmux) | Separate terminal | Yes, a worktree per session | Running / Ready / Paused | Claude Code, Codex, Gemini, Aider, and more | `brew install claude-squad` | 4 |
+
+- Use **Agent Tabs + claude-dashboard** if you work on macOS with one IntelliJ window per project (merged into tabs), each with its own Claude Code session.
+- Use **Air in IDEs** if you want JetBrains' own agent sessions inside one project, with ACP agents or cloud runs.
+- Use **herdr** if you live in the terminal and want agents that keep running after you detach, across local and SSH machines.
+- Use **Orca** if you want one app for parallel worktrees, diffs, a browser, mobile replies, and bots that start from Slack or GitHub.
+- Use **Paseo** if you want to drive many providers from desktop, phone, web, and CLI through one self-hosted daemon.
+- Use **cmux** if you want a native macOS terminal with vertical tabs and notifications for waiting agents.
+- Use **Claude Squad** if you want a light TUI that gives each task its own worktree and branch.
+
 ## Star history
 
 [![Star History Chart](https://api.star-history.com/svg?repos=seunggabi/intellij-agent-tabs&type=Date)](https://star-history.com/#seunggabi/intellij-agent-tabs&Date)
