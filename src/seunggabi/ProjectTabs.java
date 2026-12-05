@@ -1,6 +1,10 @@
 package seunggabi;
 
+import com.intellij.ide.IdeEventQueue;
+import com.intellij.openapi.actionSystem.ActionManager;
+import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.keymap.KeymapManager;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.options.advanced.AdvancedSettings;
 import com.intellij.openapi.project.Project;
@@ -14,6 +18,10 @@ import com.intellij.ui.mac.foundation.ID;
 import com.intellij.ui.mac.foundation.MacUtil;
 
 import javax.swing.JFrame;
+import javax.swing.KeyStroke;
+import java.awt.AWTEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.Component;
 import javax.swing.Timer;
 import java.lang.reflect.Method;
@@ -41,6 +49,8 @@ final class ProjectTabs {
     if (timer != null) return;
     timer = new Timer(1000, e -> sortAll());
     timer.start();
+    // The terminal keeps keystrokes for the shell; take our shortcuts before any component sees them
+    IdeEventQueue.getInstance().addPreprocessor(ProjectTabs::shortcut, ApplicationManager.getApplication());
     Disposer.register(ApplicationManager.getApplication(), () -> {
       synchronized (ProjectTabs.class) {
         timer.stop();
@@ -173,6 +183,22 @@ final class ProjectTabs {
     }
     for (int i = 0; i < tabs.size(); i++) if (tabs.get(i).project() == fallback) return i;
     return -1;
+  }
+
+  /** A key bound (in the active keymap, so rebinding works) to one of our actions runs it and is consumed. */
+  private static boolean shortcut(AWTEvent ev) {
+    if (!(ev instanceof KeyEvent k) || k.getID() != KeyEvent.KEY_PRESSED || k.isConsumed()) return false;
+    if ((k.getModifiersEx() & (InputEvent.CTRL_DOWN_MASK | InputEvent.META_DOWN_MASK | InputEvent.ALT_DOWN_MASK)) == 0) return false;
+    if (!AdvancedSettings.getBoolean("branch.tab.shortcuts")) return false;
+    for (String id : KeymapManager.getInstance().getActiveKeymap().getActionIds(KeyStroke.getKeyStrokeForEvent(k))) {
+      if (!id.startsWith("BranchTab.")) continue;
+      AnAction a = ActionManager.getInstance().getAction(id);
+      if (a == null) continue;
+      ActionManager.getInstance().tryToExecute(a, k, k.getComponent(), "BranchTabKeys", true);
+      k.consume();
+      return true;
+    }
+    return false;
   }
 
   /** Brings the project's window (its tab, when merged) to the front. */

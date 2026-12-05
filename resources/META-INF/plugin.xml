@@ -47,31 +47,31 @@
             description="Sort tabs now; otherwise they are sorted only when a tab opens, closes or changes between release and active"/>
     <action id="BranchTab.Settings" class="seunggabi.BranchTabConfigurable$Open" text="Branch Tab Title Settings…"/>
     <action id="BranchTab.Tab1" class="seunggabi.ProjectTabActions$Tab1" text="Go to Project Tab 1">
-      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 1"/>
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta 1"/>
     </action>
     <action id="BranchTab.Tab2" class="seunggabi.ProjectTabActions$Tab2" text="Go to Project Tab 2">
-      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 2"/>
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta 2"/>
     </action>
     <action id="BranchTab.Tab3" class="seunggabi.ProjectTabActions$Tab3" text="Go to Project Tab 3">
-      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 3"/>
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta 3"/>
     </action>
     <action id="BranchTab.Tab4" class="seunggabi.ProjectTabActions$Tab4" text="Go to Project Tab 4">
-      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 4"/>
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta 4"/>
     </action>
     <action id="BranchTab.Tab5" class="seunggabi.ProjectTabActions$Tab5" text="Go to Project Tab 5">
-      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 5"/>
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta 5"/>
     </action>
     <action id="BranchTab.Tab6" class="seunggabi.ProjectTabActions$Tab6" text="Go to Project Tab 6">
-      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 6"/>
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta 6"/>
     </action>
     <action id="BranchTab.Tab7" class="seunggabi.ProjectTabActions$Tab7" text="Go to Project Tab 7">
-      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 7"/>
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta 7"/>
     </action>
     <action id="BranchTab.Tab8" class="seunggabi.ProjectTabActions$Tab8" text="Go to Project Tab 8">
-      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 8"/>
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta 8"/>
     </action>
     <action id="BranchTab.Last" class="seunggabi.ProjectTabActions$Last" text="Go to Last Project Tab">
-      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 9"/>
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta 9"/>
     </action>
     <action id="BranchTab.Next" class="seunggabi.ProjectTabActions$Next" text="Next Project Tab">
       <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta RIGHT"/>
