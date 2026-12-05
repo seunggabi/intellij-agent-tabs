@@ -9,7 +9,7 @@
 
 **[⬇ Download latest](https://github.com/seunggabi/intellij-agent-tabs/releases/latest)** · Settings → Plugins → ⚙ → Install Plugin from Disk
 
-IntelliJ plugin that appends `⏳|❓|✓ <branch>` to the project window title and manages project tabs — useful when project windows are merged into tabs on macOS, each running a coding agent.
+IntelliJ plugin that appends `⏳|❓|✓ <branch>` to the project window title and manages project tabs — useful when project windows are merged into tabs on macOS, each running a coding agent. On Windows and Linux each project stays its own window; Agent Tabs numbers them in the same order and switches between them (see [Platform support](#platform-support)).
 
 Pairs with [claude-dashboard](https://github.com/seunggabi/claude-dashboard) (`brew install seunggabi/tap/claude-dashboard && claude-dashboard setup`): every opened project gets a Claude Code session in tmux, and its state (working / waiting for you / done) shows on the tab. See [Agent status with claude-dashboard](#agent-status-with-claude-dashboard-recommended).
 
@@ -32,14 +32,35 @@ d ✓ release          a ⏳ feature/PROJ-123_add-login
 
 Non-matching or invalid regex falls back to the full branch name.
 
-## Tab manager (macOS merged window tabs)
+## Platform support
 
-For many projects open as tabs, each running an agent in its terminal:
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| Title `⏳/❓/✓ <branch>`, PR / CI, ● + notification, Project Tabs panel, hibernate, auto close editors | Yes | Yes | Yes |
+| Tab sorting (release branches last) | Yes, in the merged window tab bar | No tab bar: the same order numbers the windows (shortcuts and Project Tabs rows) | Same as Windows |
+| Switching keys | Cmd+1…9, Cmd+[ / ], Cmd+', Cmd+0, Cmd+T | Ctrl+Alt+1…8, Ctrl+Alt+9 last, Ctrl+Alt+[ / ], Ctrl+Alt+', Ctrl+Alt+0, Ctrl+Alt+` | Ctrl+Alt+1…3, Ctrl+Alt+[ / ], Ctrl+Alt+', Ctrl+Alt+0, Ctrl+Alt+` (4…9 unbound, see below) |
+| Agent state from claude-dashboard (tmux) | Yes | No: tmux and claude-dashboard need WSL, out of the IDE's reach; use terminal titles | Yes (tmux from the package manager or Linuxbrew) |
+| ⏳ / ✓ from terminal titles | Yes | Yes | Yes |
+| claude-dashboard install offer | Homebrew | Not shown | Linuxbrew if installed, else a link |
+| "Open new project windows as tabs" setting | Yes | Hidden | Hidden |
+
+On Windows and Linux every switching key is a keymap action (Settings → Keymap → Plugins → Agent Tabs), so it can be rebound. The keys were chosen against IntelliJ's own Windows (`$default`) and Linux (`Default for XWin`, `Default for GNOME`, `Default for KDE`) keymaps of 2025.3 and 2026.3, bundled plugins included:
+
+- Ctrl+Alt+0…3, Ctrl+Alt+' and Ctrl+Alt+` are free in all of them. Ctrl+Alt+4…9 are free on Windows but are debugger and usage keys in the Linux keymaps (Show Usages, Quick Evaluate, Attach to Process…), so Linux leaves them unbound: assign Go to Project Tab 4…8 / Last in Keymap if you want them.
+- Ctrl+Alt+[ / ] are the IDE's own Previous / Next Project Window; with two or more windows Agent Tabs takes them for the same job in Agent Tabs order.
+- Ctrl+digit, Alt+digit (tool windows), Ctrl+T and Ctrl+Alt+T (Surround With; a new terminal on Ubuntu) are left alone.
+- The keys are taken before the terminal, as on macOS. A key is left to the IDE and the terminal when its action has nothing to do (a single window, no 6th window), when another action in your keymap also uses it, or when Ctrl+Alt types a character (AltGr on Windows, e.g. `[` on a German layout).
+
+Status: the Windows/Linux code paths are covered by unit tests (window order, key mapping, AltGr) and the Plugin Verifier, but have **not been tested on a real Windows or Linux machine** yet — please open an issue if something does not work.
+
+## Tab manager
+
+For many projects open as tabs (macOS) or windows (Windows / Linux), each running an agent in its terminal:
 
 - **Sorting**: tabs on a release branch (`^release([/-].*)?$`) move to the back; each group is sorted by name. A tab you drag by hand stays put until tabs open/close or a branch changes between release and not; **Re-sort** sorts now.
 - **● + notification** when a background tab goes ⏳ → ✓ (finished) or → ❓ (waiting for your input; needs the `Notification` hook below).
 - **/compact suggestion**: one notification when an idle agent's context passes 150k (Settings → Advanced Settings → Branch Title; 0 = off); the panel marks it ⚠.
-- **Shortcuts** (taken before the terminal; with a single project window only Cmd+T is taken, the others keep their IntelliJ meaning):
+- **Shortcuts** (macOS; taken before the terminal; with a single project window only Cmd+T is taken, the others keep their IntelliJ meaning. Windows / Linux: Ctrl+Alt instead of Cmd and Ctrl+Alt+` for the terminal, see [Platform support](#platform-support)):
 
 | Key | Action |
 |---|---|
@@ -57,9 +78,9 @@ For many projects open as tabs, each running an agent in its terminal:
 ## Setup (one click)
 
 1. Install the plugin and open a project. A **Getting started** notification lists the shortcuts, with **Open settings** and **Open Project Tabs**.
-2. Without claude-dashboard, a notification offers **Install**: a terminal tab runs `brew install seunggabi/tap/claude-dashboard && claude-dashboard setup` (no Homebrew: it opens the claude-dashboard page).
+2. Without claude-dashboard, a notification offers **Install**: a terminal tab runs `brew install seunggabi/tap/claude-dashboard && claude-dashboard setup` (Homebrew on macOS or Linuxbrew on Linux; no Homebrew: it opens the claude-dashboard page). Not shown on Windows, where claude-dashboard needs tmux inside WSL.
 3. With claude-dashboard but without its hooks in `~/.claude/settings.json`, a notification offers **Run setup** (`claude-dashboard setup` in a terminal tab).
-4. Settings → Tools → **Agent Tabs** → **Open new project windows as tabs** (macOS; runs `defaults write com.jetbrains.intellij AppleWindowTabbingMode always`, unchecking deletes it). Restart the IDE.
+4. macOS only: Settings → Tools → **Agent Tabs** → **Open new project windows as tabs** (runs `defaults write com.jetbrains.intellij AppleWindowTabbingMode always`, unchecking deletes it). Restart the IDE.
 
 Nothing runs until you click.
 
@@ -195,7 +216,7 @@ Compiles against the installed IntelliJ (2025.3+) — no Gradle.
 
 ## Notes
 
-- Tested on IntelliJ IDEA 2025.3 (title) and 2026.3 (title + tab manager), macOS, Classic terminal engine. Tab sorting and shortcuts need macOS merged window tabs.
+- Tested on IntelliJ IDEA 2025.3 (title) and 2026.3 (title + tab manager), macOS, Classic terminal engine. Tab sorting in the tab bar needs macOS merged window tabs; on Windows and Linux the same order numbers the windows (not yet tested on a real Windows or Linux machine).
 
 ## How it compares
 
@@ -205,7 +226,7 @@ Score: fit for "many projects, each with an agent, inside a JetBrains IDE" (subj
 
 | Tool | Form | Keeps your IDE | Worktree required | Agent state shown | Agents | Install | Score |
 |---|---|---|---|---|---|---|---|
-| **Agent Tabs** + [claude-dashboard](https://github.com/seunggabi/claude-dashboard) | IntelliJ plugin + tmux TUI | Yes, works inside it | No | ⏳ working / ❓ waiting / ✓ done on each tab | Claude Code (state via hooks); Codex, Gemini CLI, OpenCode via `hooks/agent-tab-state.sh` (configs unverified end to end); any CLI via a ⏳ terminal title | Marketplace (under review) or GitHub release; `brew install seunggabi/tap/claude-dashboard` | 8 |
+| **Agent Tabs** + [claude-dashboard](https://github.com/seunggabi/claude-dashboard) | IntelliJ plugin (macOS tabs; Windows/Linux windows) + tmux TUI (macOS/Linux) | Yes, works inside it | No | ⏳ working / ❓ waiting / ✓ done on each tab | Claude Code (state via hooks); Codex, Gemini CLI, OpenCode via `hooks/agent-tab-state.sh` (configs unverified end to end); any CLI via a ⏳ terminal title | Marketplace (under review) or GitHub release; `brew install seunggabi/tap/claude-dashboard` | 8 |
 | [Air in IDEs](https://www.jetbrains.com/air/ides/) (JetBrains, EAP) | JetBrains IDE plugin | Yes, works inside it | No (local by default; worktree and cloud are options) | ? | Codex, Junie, ACP agents; Claude Code via a terminal tab | Bundled in 2026.3; Marketplace for 2026.2 | 6 |
 | [herdr](https://github.com/herdrdev/herdr) | Terminal workspace (TUI) | Runs next to it, in any terminal | No | working / blocked / idle on each pane | Claude Code, Codex, Cursor, OpenCode, Grok, and more | `brew install herdr` | 6 |
 | [Orca](https://github.com/stablyai/orca) | Desktop app (macOS/Windows/Linux) + mobile | Separate app | Yes, a worktree per task | "Needs you" list + notifications | Claude Code, Codex, and other CLI agents | `brew install --cask stablyai/orca/orca` | 5 |
@@ -213,7 +234,7 @@ Score: fit for "many projects, each with an agent, inside a JetBrains IDE" (subj
 | [cmux](https://github.com/manaflow-ai/cmux) | macOS terminal app | Separate terminal | No | Waiting ring + unread notifications (via hooks) | Claude Code, Codex, OpenCode, and more | `brew install --cask cmux` (after `brew tap manaflow-ai/cmux`) | 5 |
 | [Claude Squad](https://github.com/smtg-ai/claude-squad) | TUI (tmux) | Separate terminal | Yes, a worktree per session | Running / Ready / Paused | Claude Code, Codex, Gemini, Aider, and more | `brew install claude-squad` | 4 |
 
-- Use **Agent Tabs + claude-dashboard** if you work on macOS with one IntelliJ window per project (merged into tabs), each with its own Claude Code session.
+- Use **Agent Tabs + claude-dashboard** if you work with one IntelliJ window per project (merged into tabs on macOS, separate windows on Windows/Linux), each with its own Claude Code session.
 - Use **Air in IDEs** if you want JetBrains' own agent sessions inside one project, with ACP agents or cloud runs.
 - Use **herdr** if you live in the terminal and want agents that keep running after you detach, across local and SSH machines.
 - Use **Orca** if you want one app for parallel worktrees, diffs, a browser, mobile replies, and bots that start from Slack or GitHub.

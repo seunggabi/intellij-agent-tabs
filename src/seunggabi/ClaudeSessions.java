@@ -330,12 +330,10 @@ final class ClaudeSessions {
     return n == 0 ? "" : n < 1000 ? String.valueOf(n) : (n + 500) / 1000 + "k";
   }
 
-  // An IDE started from Finder has no Homebrew PATH
+  // An IDE started from Finder has no Homebrew PATH. None on Windows: tmux runs only inside WSL there
   private static String tmux() {
-    for (String c : new String[]{"/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux"}) {
-      if (Files.isExecutable(Path.of(c))) return c;
-    }
-    return null;
+    if (com.intellij.openapi.util.SystemInfo.isWindows) return null;
+    return Setup.executable(new String[]{"/opt/homebrew/bin/tmux", "/usr/local/bin/tmux", "/usr/bin/tmux", Setup.LINUXBREW + "/tmux"});
   }
 
   // /tmp is /private/tmp on macOS; tmux reports the real path

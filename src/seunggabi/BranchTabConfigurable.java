@@ -7,6 +7,7 @@ import com.intellij.openapi.options.ConfigurationException;
 import com.intellij.openapi.options.ShowSettingsUtil;
 import com.intellij.openapi.options.advanced.AdvancedSettings;
 import com.intellij.openapi.project.DumbAwareAction;
+import com.intellij.openapi.util.SystemInfo;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -44,17 +45,21 @@ public final class BranchTabConfigurable implements Configurable {
     root.add(text("branch.title.regex", "Branch regex", "empty = full name, e.g. ^feature/([A-Z]+-[0-9]+)_(.+)$"));
     root.add(text("branch.title.replacement", "Replacement", "e.g. $1 $2"));
     root.add(Box.createVerticalStrut(8));
-    root.add(flag("branch.tab.sort", "Move release-branch tabs to the back (macOS window tabs)"));
+    root.add(flag("branch.tab.sort", SystemInfo.isMac ? "Move release-branch tabs to the back (macOS window tabs)"
+        : "Number project windows with release branches last (shortcuts and Project Tabs order)"));
     root.add(indent(flag("branch.tab.sort.by.name", "By name inside each half (off = keep opening order)")));
     root.add(text("branch.tab.release.regex", "Release branch regex", "e.g. ^(release|main)([/-].*)?$"));
     root.add(Box.createVerticalStrut(8));
-    root.add(flag("branch.tab.shortcuts", "Tab shortcuts: ⌘1…⌘8, ⌘9 last, ⌘[ / ⌘] previous / next, ⌘' longest waiting, ⌘0 tab manager"));
+    root.add(flag("branch.tab.shortcuts", (SystemInfo.isMac ? "Tab" : "Window") + " shortcuts: "
+        + Shortcuts.summary(Shortcuts.os(SystemInfo.isMac, SystemInfo.isWindows))));
     root.add(flag("branch.tab.agent.autostart", "Run claude-dashboard new in a terminal tab when a project opens (if installed)"));
     root.add(text("branch.tab.agent.command", "Start Agent without claude-dashboard", "e.g. claude"));
     root.add(flag("branch.tab.pr", "PR number and CI (#123 ✓ / ⏳ / ✗) per tab via gh, every 60 s (trusted projects only)"));
-    root.add(flag("branch.tab.notify", "● and macOS notification when a background terminal goes ⏳ → ✓"));
-    tabs.setAlignmentX(Component.LEFT_ALIGNMENT);
-    root.add(tabs);
+    root.add(flag("branch.tab.notify", "● and system notification when a background terminal goes ⏳ → ✓"));
+    if (SystemInfo.isMac) { // no window tabs elsewhere
+      tabs.setAlignmentX(Component.LEFT_ALIGNMENT);
+      root.add(tabs);
+    }
     root.add(Box.createVerticalStrut(8));
     JLabel memory = new JLabel("Memory");
     memory.setAlignmentX(Component.LEFT_ALIGNMENT);
@@ -108,7 +113,7 @@ public final class BranchTabConfigurable implements Configurable {
   }
 
   @Override public boolean isModified() {
-    if (tabs.isSelected() != tabsNow) return true;
+    if (SystemInfo.isMac && tabs.isSelected() != tabsNow) return true;
     for (var e : ints.entrySet()) if (!e.getValue().getText().trim().equals(Integer.toString(AdvancedSettings.getInt(e.getKey())))) return true;
     for (var e : flags.entrySet()) if (e.getValue().isSelected() != AdvancedSettings.getBoolean(e.getKey())) return true;
     for (var e : texts.entrySet()) if (!e.getValue().getText().equals(AdvancedSettings.getString(e.getKey()))) return true;
@@ -131,7 +136,7 @@ public final class BranchTabConfigurable implements Configurable {
       }
     }
     ints.forEach((id, f) -> AdvancedSettings.setInt(id, Integer.parseInt(f.getText().trim())));
-    if (tabs.isSelected() != tabsNow) {
+    if (SystemInfo.isMac && tabs.isSelected() != tabsNow) {
       Setup.setTabbing(tabs.isSelected());
       tabsNow = tabs.isSelected();
     }

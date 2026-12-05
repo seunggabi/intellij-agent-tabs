@@ -39,8 +39,10 @@ final class PullRequests {
     if (gh == null || dir == null) return Pr.NONE;
     try {
       ProcessBuilder pb = new ProcessBuilder(gh, "pr", "view", "--json", "number,state,statusCheckRollup").directory(Path.of(dir).toFile());
-      // An IDE started from Finder has no Homebrew PATH, and gh runs git
-      pb.environment().put("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin");
+      // An IDE started from Finder has no Homebrew PATH, and gh runs git; Windows keeps its own PATH
+      if (!com.intellij.openapi.util.SystemInfo.isWindows) {
+        pb.environment().put("PATH", "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + Setup.LINUXBREW);
+      }
       pb.environment().put("GH_PROMPT_DISABLED", "1");
       pb.environment().put("GH_NO_UPDATE_NOTIFIER", "1");
       pb.redirectError(ProcessBuilder.Redirect.DISCARD);
@@ -103,10 +105,12 @@ final class PullRequests {
     return m.find() ? m.group(1) : "";
   }
 
+  // Homebrew first (macOS), then the Linux package and Linuxbrew paths; on Windows the installer's folder or PATH
   private static String gh() {
-    for (String c : new String[]{"/opt/homebrew/bin/gh", "/usr/local/bin/gh"}) {
-      if (Files.isExecutable(Path.of(c))) return c;
+    if (com.intellij.openapi.util.SystemInfo.isWindows) {
+      String c = Setup.executable(new String[]{System.getenv().getOrDefault("ProgramFiles", "C:\\Program Files") + "\\GitHub CLI\\gh.exe"});
+      return c != null ? c : Setup.onPath("gh", System.getenv("PATH"), true);
     }
-    return null;
+    return Setup.executable(new String[]{"/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh", Setup.LINUXBREW + "/gh"});
   }
 }

@@ -145,7 +145,7 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
       if (s.compactHinted || !"✓".equals(st) || !AdvancedSettings.getBoolean("branch.tab.notify")) return;
       s.compactHinted = true;
       SystemNotifications.getInstance().notify("Agent Tabs", "/compact? " + p.getName(),
-          "Context " + ClaudeSessions.tokens(ctx) + " — Cmd+0 → /compact");
+          "Context " + ClaudeSessions.tokens(ctx) + " — " + (com.intellij.openapi.util.SystemInfo.isMac ? "Cmd+0" : "Ctrl+Alt+0") + " → /compact");
     });
   }
 
