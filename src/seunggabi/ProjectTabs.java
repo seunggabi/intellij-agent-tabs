@@ -14,6 +14,8 @@ import com.intellij.openapi.util.SystemInfo;
 import com.intellij.openapi.wm.IdeFocusManager;
 import com.intellij.openapi.wm.IdeFrame;
 import com.intellij.openapi.wm.WindowManager;
+import com.intellij.openapi.wm.ToolWindow;
+import com.intellij.openapi.wm.ToolWindowManager;
 import com.intellij.ui.mac.foundation.Foundation;
 import com.intellij.ui.mac.foundation.ID;
 import com.intellij.ui.mac.foundation.MacUtil;
@@ -191,6 +193,7 @@ final class ProjectTabs {
     if (!(ev instanceof KeyEvent k) || k.getID() != KeyEvent.KEY_PRESSED || k.isConsumed()) return false;
     if ((k.getModifiersEx() & (InputEvent.CTRL_DOWN_MASK | InputEvent.META_DOWN_MASK | InputEvent.ALT_DOWN_MASK)) == 0) return false;
     if (!AdvancedSettings.getBoolean("branch.tab.shortcuts")) return false;
+    if (terminal(k)) return true;
     if (ProjectManager.getInstance().getOpenProjects().length < 2) return false; // one window: Cmd+[ stays Back, Cmd+1 Project
     if (digit(k)) return true;
     for (String id : KeymapManager.getInstance().getActiveKeymap().getActionIds(KeyStroke.getKeyStrokeForEvent(k))) {
@@ -236,6 +239,28 @@ final class ProjectTabs {
     k.consume();
     if (i != cur) focus(tabs.get(i).project());
     return true;
+  }
+
+  /** Cmd+T shows the terminal, or hides it when it already has focus (instead of Update Project). */
+  private static boolean terminal(KeyEvent k) {
+    if (k.getKeyCode() != KeyEvent.VK_T) return false;
+    int mods = k.getModifiersEx() & (InputEvent.CTRL_DOWN_MASK | InputEvent.META_DOWN_MASK | InputEvent.ALT_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
+    if (mods != InputEvent.META_DOWN_MASK) return false;
+    Project p = activeProject();
+    ToolWindow tw = p == null ? null : ToolWindowManager.getInstance(p).getToolWindow("Terminal");
+    if (tw == null) return false;
+    k.consume();
+    if (tw.isActive()) tw.hide(null);
+    else tw.activate(null);
+    return true;
+  }
+
+  private static Project activeProject() {
+    for (Project o : ProjectManager.getInstance().getOpenProjects()) {
+      JFrame f = WindowManager.getInstance().getFrame(o);
+      if (f != null && f.isActive()) return o;
+    }
+    return null;
   }
 
   /** Brings the project's window (its tab, when merged) to the front. */
