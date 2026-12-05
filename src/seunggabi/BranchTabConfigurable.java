@@ -44,9 +44,10 @@ public final class BranchTabConfigurable implements Configurable {
     root.add(indent(flag("branch.tab.sort.by.name", "By name inside each half (off = keep opening order)")));
     root.add(text("branch.tab.release.regex", "Release branch regex", "e.g. ^(release|main)([/-].*)?$"));
     root.add(Box.createVerticalStrut(8));
-    root.add(flag("branch.tab.shortcuts", "Tab shortcuts: ⌘1…⌘8, ⌘9 last, ⌃⌘→ / ⌃⌘← next / previous, ⌃⌘J next finished"));
+    root.add(flag("branch.tab.shortcuts", "Tab shortcuts: ⌘1…⌘8, ⌘9 last, ⌘[ / ⌘] previous / next, ⌘' longest waiting, ⌘0 tab manager"));
     root.add(flag("branch.tab.agent.autostart", "Run claude-dashboard new in a terminal tab when a project opens (if installed)"));
     root.add(text("branch.tab.agent.command", "Start Agent without claude-dashboard", "e.g. claude"));
+    root.add(flag("branch.tab.pr", "PR number and CI (#123 ✓ / ⏳ / ✗) per tab via gh, every 60 s (trusted projects only)"));
     root.add(flag("branch.tab.notify", "● and macOS notification when a background terminal goes ⏳ → ✓"));
     JPanel outer = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
     outer.add(root);

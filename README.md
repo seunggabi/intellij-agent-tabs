@@ -42,10 +42,11 @@ For many projects open as tabs, each running an agent in its terminal:
 | Cmd+1 … Cmd+8 | n-th tab |
 | Cmd+9 | last tab |
 | Cmd+[ / Cmd+] | previous / next tab |
+| Cmd+' | tab waiting longest for input (❓); if none, the oldest unseen ● |
 | Cmd+0 | Project Tabs panel |
 | Cmd+T | show / hide terminal |
 
-- **Project Tabs panel** (bottom): branch, terminal status, Claude model, context size, in/out tokens (restart from 0 after `/clear`), editors/terminals, last seen. Buttons: Go, Re-sort, Start Agent, `/compact` (tmux pane), Copy Handoff (a prompt with branch, recent prompts, git status/diff/log to continue the work elsewhere), Close Editors, Select Release.
+- **Project Tabs panel** (bottom): branch, terminal status (❓ with how long it has waited, e.g. `❓ 3m`), PR number and CI (`#123 ✓` / `⏳` / `✗`, via `gh pr view` every 60 s in trusted projects, not on main/master/release; also ` #123✓` in the title; Settings → `branch.tab.pr`), Claude model, context size, in/out tokens (restart from 0 after `/clear`), editors/terminals, last seen. Buttons: Go, Re-sort, Start Agent, `/compact` (tmux pane), Copy Handoff (a prompt with branch, recent prompts, git status/diff/log to continue the work elsewhere), Close Editors, Select Release. The header shows the IDE heap and, from the Claude Code statusLine cache of the HUD (`~/.claude/hud/cache/stdin.*.json`), the plan limits: `5h 34% (resets 2h10m) · 7d 53% (resets 3d4h)`.
 - **Agent autostart**: if [`claude-dashboard`](https://github.com/seunggabi/claude-dashboard) is installed (`brew install seunggabi/tap/claude-dashboard`), opening a project runs `claude-dashboard new` in a terminal tab.
 - Every feature can be turned off in Settings → Tools → **Branch Tab Title**.
 

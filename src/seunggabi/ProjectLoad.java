@@ -53,7 +53,7 @@ import java.util.regex.PatternSyntaxException;
 final class ProjectLoad {
   static final String TOOL_WINDOW = "Project Tabs";
 
-  record Row(Project project, String branch, String status, int editors, int terminals, long lastActive,
+  record Row(Project project, String branch, String status, String pr, int editors, int terminals, long lastActive,
              boolean release, ClaudeSessions.Info claude) {}
 
   private ProjectLoad() {}
@@ -84,8 +84,11 @@ final class ProjectLoad {
       Project p = t.project();
       if (p.isDisposed()) continue;
       String b = BranchTitleInfoProvider.cachedBranch(p);
-      String st = BranchTitleInfoProvider.status(p) + (DumbService.getInstance(p).isDumb() ? " idx" : "");
-      out.add(new Row(p, b, st, editors(p), terminals(p), BranchTitleInfoProvider.lastActive(p),
+      String st = BranchTitleInfoProvider.status(p);
+      long waiting = "❓".equals(st) ? BranchTitleInfoProvider.waitingSince(p) : 0;
+      if (waiting > 0) st += " " + ClaudeSessions.duration((System.currentTimeMillis() - waiting) / 1000); // ❓ 3m
+      if (DumbService.getInstance(p).isDumb()) st += " idx";
+      out.add(new Row(p, b, st, BranchTitleInfoProvider.pr(p).label(), editors(p), terminals(p), BranchTitleInfoProvider.lastActive(p),
           release != null && !b.isEmpty() && release.matcher(b).find(), claude.getOrDefault(p, ClaudeSessions.Info.NONE)));
     }
     return out;
@@ -141,7 +144,7 @@ final class ProjectLoad {
   }
 
   static final class Panel implements Disposable {
-    private static final String[] COLUMNS = {"#", "Project", "Branch", "", "Claude", "In/Out", "E/T", "Seen"};
+    private static final String[] COLUMNS = {"#", "Project", "Branch", "", "PR", "Claude", "In/Out", "E/T", "Seen"};
     final JComponent root;
     private final Project project;
     private final ToolWindow tw;
@@ -151,6 +154,7 @@ final class ProjectLoad {
     private final Timer timer;
     private List<Row> rows = List.of();
     private Map<Project, ClaudeSessions.Info> claude = new HashMap<>();
+    private String limits = "";
     private boolean reading;
 
     Panel(Project project, ToolWindow tw) {
@@ -158,7 +162,7 @@ final class ProjectLoad {
       this.tw = tw;
       table.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
       table.setAutoCreateRowSorter(false);
-      int[] widths = {24, 0, 0, 34, 0, 0, 44, 40};
+      int[] widths = {24, 0, 0, 64, 80, 0, 0, 44, 40};
       for (int i = 0; i < widths.length; i++) if (widths[i] > 0) table.getColumnModel().getColumn(i).setMaxWidth(widths[i]);
       table.addMouseListener(new MouseAdapter() {
         @Override public void mouseClicked(MouseEvent ev) {
@@ -220,9 +224,11 @@ final class ProjectLoad {
         List<String[]> panes = ClaudeSessions.panes();
         Map<Project, ClaudeSessions.Info> next = new HashMap<>();
         paths.forEach((p, path) -> next.put(p, ClaudeSessions.info(path, panes)));
+        String nextLimits = ClaudeSessions.rateLimits();
         ApplicationManager.getApplication().invokeLater(() -> {
           reading = false;
           claude = next;
+          limits = nextLimits;
           if (!project.isDisposed()) show(rows(project, claude));
         });
       });
@@ -232,7 +238,7 @@ final class ProjectLoad {
     private void show(List<Row> next) {
       Set<Project> keep = new HashSet<>(selected());
       rows = next;
-      heapLabel.setText(heap());
+      heapLabel.setText(limits.isEmpty() ? heap() : heap() + "  ·  " + limits);
       model.fireTableDataChanged();
       for (int i = 0; i < rows.size(); i++) if (keep.contains(rows.get(i).project())) table.addRowSelectionInterval(i, i);
     }
@@ -373,10 +379,11 @@ final class ProjectLoad {
           case 1 -> x.project().getName() + (x.project() == project ? " ◀" : "");
           case 2 -> x.branch();
           case 3 -> x.status();
-          case 4 -> claude(x.claude());
-          case 5 -> x.claude().in() + x.claude().out() == 0 ? ""
+          case 4 -> x.pr();
+          case 5 -> claude(x.claude());
+          case 6 -> x.claude().in() + x.claude().out() == 0 ? ""
               : ClaudeSessions.tokens(x.claude().in()) + "/" + ClaudeSessions.tokens(x.claude().out());
-          case 6 -> x.editors() + "/" + x.terminals();
+          case 7 -> x.editors() + "/" + x.terminals();
           default -> ago(x.lastActive());
         };
       }

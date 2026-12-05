@@ -34,6 +34,11 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
     long context; // Claude context of the last turn, read every 30 s
     boolean compactHinted;
     int tick;
+    long unseenSince; // when ● was set (ms), so the oldest unseen tab can be found
+    long waitingSince; // when ❓ began (ms): claude-dashboard's epoch, else first seen here
+    volatile PullRequests.Pr pr = PullRequests.Pr.NONE;
+    volatile String prBranch; // branch the last PR read was for
+    volatile boolean prReading;
   }
 
   private static final Key<State> STATE = Key.create("branch.title.state");
@@ -71,6 +76,22 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
     return s != null && s.unseen;
   }
 
+  static long unseenSince(Project p) {
+    State s = p.getUserData(STATE);
+    return s == null || !s.unseen ? 0 : s.unseenSince;
+  }
+
+  /** When the project began waiting for input (ms), 0 when it is not ❓. */
+  static long waitingSince(Project p) {
+    State s = p.getUserData(STATE);
+    return s == null || !"❓".equals(s.status) ? 0 : s.waitingSince;
+  }
+
+  static PullRequests.Pr pr(Project p) {
+    State s = p.getUserData(STATE);
+    return s == null ? PullRequests.Pr.NONE : s.pr;
+  }
+
   private static void refresh(Project p, State s) {
     if (p.isDisposed()) return;
     JFrame f = WindowManager.getInstance().getFrame(p);
@@ -84,9 +105,15 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
     }
     else if ("⏳".equals(s.status) && "✓".equals(st)) finished(p, s, b, "✓", "Finished");
     else if (!"❓".equals(s.status) && "❓".equals(st)) finished(p, s, b, "❓", "Waiting for your input");
+    if ("❓".equals(st)) {
+      long since = ClaudeSessions.waitingSince(p.getBasePath()) * 1000;
+      s.waitingSince = since > 0 ? since : "❓".equals(s.status) && s.waitingSince > 0 ? s.waitingSince : System.currentTimeMillis();
+    } else s.waitingSince = 0;
     s.status = st;
-    if (s.tick++ % 30 == 0) checkContext(p, s, st);
-    String suffix = b.isEmpty() || !AdvancedSettings.getBoolean("branch.title.enabled") ? "" : " — " + (s.unseen ? "● " : "") + st + " " + alias(b) + load(p);
+    if (s.tick % 30 == 0) checkContext(p, s, st);
+    checkPr(p, s, b);
+    s.tick++;
+    String suffix = b.isEmpty() || !AdvancedSettings.getBoolean("branch.title.enabled") ? "" : " — " + (s.unseen ? "● " : "") + st + " " + alias(b) + s.pr.suffix() + load(p);
     String title = f.getTitle() == null ? "" : f.getTitle();
     String base = !s.applied.isEmpty() && title.endsWith(s.applied)
         ? title.substring(0, title.length() - s.applied.length()) : title;
@@ -112,6 +139,37 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
     });
   }
 
+  /**
+   * Every 60 s, and right away when the branch changes: the branch's open PR and its CI via gh, off the EDT. Not for
+   * main/master or release branches, and not in an untrusted project (gh runs git, which reads the repository config).
+   */
+  private static void checkPr(Project p, State s, String b) {
+    if (!AdvancedSettings.getBoolean("branch.tab.pr") || b.isEmpty() || b.equals("main") || b.equals("master") || isRelease(b)) {
+      s.pr = PullRequests.Pr.NONE;
+      s.prBranch = b;
+      return;
+    }
+    if (s.prReading || (b.equals(s.prBranch) && s.tick % 60 != 0)) return;
+    if (!b.equals(s.prBranch)) s.pr = PullRequests.Pr.NONE;
+    s.prBranch = b;
+    String dir = p.getBasePath();
+    if (dir == null || !com.intellij.ide.trustedProjects.TrustedProjects.isProjectTrusted(p)) return;
+    s.prReading = true;
+    ApplicationManager.getApplication().executeOnPooledThread(() -> {
+      try {
+        PullRequests.Pr pr = PullRequests.fetch(dir);
+        if (b.equals(s.prBranch)) s.pr = pr; // the branch did not change meanwhile
+      } finally {
+        s.prReading = false;
+      }
+    });
+  }
+
+  private static boolean isRelease(String b) {
+    java.util.regex.Pattern re = ProjectTabs.releasePattern();
+    return re != null && re.matcher(b).find();
+  }
+
   static long context(Project p) {
     State s = p.getUserData(STATE);
     return s == null ? 0 : s.context;
@@ -119,6 +177,7 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
 
   // A background project's agent finished (✓) or stopped for input (❓): mark the tab and, if enabled, raise a macOS notification that opens it
   private static void finished(Project p, State s, String branch, String mark, String what) {
+    if (!s.unseen) s.unseenSince = System.currentTimeMillis();
     s.unseen = true;
     if (!AdvancedSettings.getBoolean("branch.tab.notify")) return;
     String title = mark + " " + p.getName(), text = what + (branch.isEmpty() ? "" : " · " + alias(branch));
