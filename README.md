@@ -64,8 +64,7 @@ Nothing runs until you click.
 All projects share one IDE heap; these free it without stopping agents:
 
 - **Hibernate idle projects** (off by default; Settings → Tools → Branch Tab Title): a project window not active for 30 min (by default only on a release branch), whose agent is idle (✓), with nothing unsaved and not the last window, is closed. Its tmux Claude session keeps running (closing the terminal only detaches). Project Tabs lists it after the open ones with 💤, its branch and agent status; double-click, **Go** or **Wake** opens it again. When its agent starts waiting for input (❓) a notification offers **Open**. Buttons **Hibernate** / **Wake** in Project Tabs; Find Action: **Hibernate Idle Projects Now** (uses the thresholds even when the setting is off), **Wake Hibernated Projects**.
-- **Close editors of idle tabs** (on by default, 60 min): editors of a project window left alone are closed once a minute, except files with unsaved changes and pinned tabs. Terminals and agents are untouched.
-- **Plugin usage** (Project Tabs → **Plugins…**, or Find Action **Plugin Usage…**): when each plugin was last used (an action of it ran or its tool window was shown, recorded from the first 0.4.0 start). Check the unused ones → **Disable Selected…** → confirm → restart. **Restore** enables exactly the set disabled there. Core platform modules, VCS plugins, Terminal, this plugin and plugins other enabled plugins need are never listed.
+- **Close editors of idle tabs** (off by default — opt in under Settings → Tools; 60 min): editors of a project window left alone are closed once a minute, except files with unsaved changes and pinned tabs. Terminals and agents are untouched.
 
 ## Agent status with claude-dashboard (recommended)
 

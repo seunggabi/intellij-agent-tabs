@@ -199,7 +199,6 @@ final class ProjectLoad {
       buttons.add(button("Select Release", this::selectRelease));
       buttons.add(button("Hibernate", this::hibernate));
       buttons.add(button("Wake", this::wake));
-      buttons.add(button("Plugins…", () -> new PluginUsage.Dialog(project).show()));
       JPanel top = new JPanel();
       top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
       top.add(heapLabel);
