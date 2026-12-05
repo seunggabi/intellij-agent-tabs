@@ -1,0 +1,21 @@
+name: publish
+# Upload an existing GitHub release's jar to the JetBrains Marketplace (release.yml does this for new versions)
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, e.g. v0.2.2
+        required: true
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TOKEN: ${{ secrets.JETBRAINS_MARKETPLACE_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p '*.jar' -D dist
+          curl -fsS -H "Authorization: Bearer $TOKEN" -F pluginId=35988 -F "file=@$(ls dist/*.jar)" \
+            https://plugins.jetbrains.com/plugin/uploadPlugin

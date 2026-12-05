@@ -36,3 +36,11 @@ jobs:
         run: |
           export IDE="$HOME/ide" JAVAC="$JAVA_HOME/bin/javac"
           ./build.sh release
+      - name: Publish to JetBrains Marketplace
+        if: steps.ver.outputs.new == 'true'
+        env:
+          TOKEN: ${{ secrets.JETBRAINS_MARKETPLACE_TOKEN }}
+        run: |
+          v=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' resources/META-INF/plugin.xml)
+          curl -fsS -H "Authorization: Bearer $TOKEN" -F pluginId=35988 -F "file=@dist/branch-title-$v.jar" \
+            https://plugins.jetbrains.com/plugin/uploadPlugin
