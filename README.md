@@ -2,14 +2,14 @@
 
 > Formerly **Branch Tab Title**. Uninstall the old plugin after installing Agent Tabs.
 
-[![Release](https://img.shields.io/github/v/release/seunggabi/intellij-agent-tabs)](https://github.com/seunggabi/intellij-agent-tabs/releases/latest)
-[![Stars](https://img.shields.io/github/stars/seunggabi/intellij-agent-tabs?style=social)](https://github.com/seunggabi/intellij-agent-tabs/stargazers)
+[![Release](https://img.shields.io/github/v/release/seunggabi/jetbrains-agent-tabs)](https://github.com/seunggabi/jetbrains-agent-tabs/releases/latest)
+[![Stars](https://img.shields.io/github/stars/seunggabi/jetbrains-agent-tabs?style=social)](https://github.com/seunggabi/jetbrains-agent-tabs/stargazers)
 
 [![JetBrains Marketplace](https://img.shields.io/jetbrains/plugin/v/37068)](https://plugins.jetbrains.com/plugin/37068-agent-tabs) — Settings → Plugins → Marketplace → search **Agent Tabs** (under review at first).
 
-**[⬇ Download latest](https://github.com/seunggabi/intellij-agent-tabs/releases/latest)** · Settings → Plugins → ⚙ → Install Plugin from Disk
+**[⬇ Download latest](https://github.com/seunggabi/jetbrains-agent-tabs/releases/latest)** · Settings → Plugins → ⚙ → Install Plugin from Disk
 
-IntelliJ plugin that appends `⏳|❓|✓ <branch>` to the project window title and manages project tabs — useful when project windows are merged into tabs on macOS, each running a coding agent. On Windows and Linux each project stays its own window; Agent Tabs numbers them in the same order and switches between them (see [Platform support](#platform-support)).
+JetBrains IDE plugin (IntelliJ IDEA, PyCharm, WebStorm, GoLand, … — tested in IntelliJ IDEA) that appends `⏳|❓|✓ <branch>` to the project window title and manages project tabs — useful when project windows are merged into tabs on macOS, each running a coding agent. On Windows and Linux each project stays its own window; Agent Tabs numbers them in the same order and switches between them (see [Platform support](#platform-support)).
 
 Pairs with [claude-dashboard](https://github.com/seunggabi/claude-dashboard) (`brew install seunggabi/tap/claude-dashboard && claude-dashboard setup`): every opened project gets a Claude Code session in tmux, and its state (working / waiting for you / done) shows on the tab. See [Agent status with claude-dashboard](#agent-status-with-claude-dashboard-recommended).
 
@@ -226,7 +226,7 @@ Score: fit for "many projects, each with an agent, inside a JetBrains IDE" (subj
 
 | Tool | Form | Keeps your IDE | Worktree required | Agent state shown | Agents | Install | Score |
 |---|---|---|---|---|---|---|---|
-| **Agent Tabs** + [claude-dashboard](https://github.com/seunggabi/claude-dashboard) | IntelliJ plugin (macOS tabs; Windows/Linux windows) + tmux TUI (macOS/Linux) | Yes, works inside it | No | ⏳ working / ❓ waiting / ✓ done on each tab | Claude Code (state via hooks); Codex, Gemini CLI, OpenCode via `hooks/agent-tab-state.sh` (configs unverified end to end); any CLI via a ⏳ terminal title | Marketplace (under review) or GitHub release; `brew install seunggabi/tap/claude-dashboard` | 8 |
+| **Agent Tabs** + [claude-dashboard](https://github.com/seunggabi/claude-dashboard) | JetBrains IDE plugin (macOS tabs; Windows/Linux windows) + tmux TUI (macOS/Linux) | Yes, works inside it | No | ⏳ working / ❓ waiting / ✓ done on each tab | Claude Code (state via hooks); Codex, Gemini CLI, OpenCode via `hooks/agent-tab-state.sh` (configs unverified end to end); any CLI via a ⏳ terminal title | Marketplace (under review) or GitHub release; `brew install seunggabi/tap/claude-dashboard` | 8 |
 | [Air in IDEs](https://www.jetbrains.com/air/ides/) (JetBrains, EAP) | JetBrains IDE plugin | Yes, works inside it | No (local by default; worktree and cloud are options) | ? | Codex, Junie, ACP agents; Claude Code via a terminal tab | Bundled in 2026.3; Marketplace for 2026.2 | 6 |
 | [herdr](https://github.com/herdrdev/herdr) | Terminal workspace (TUI) | Runs next to it, in any terminal | No | working / blocked / idle on each pane | Claude Code, Codex, Cursor, OpenCode, Grok, and more | `brew install herdr` | 6 |
 | [Orca](https://github.com/stablyai/orca) | Desktop app (macOS/Windows/Linux) + mobile | Separate app | Yes, a worktree per task | "Needs you" list + notifications | Claude Code, Codex, and other CLI agents | `brew install --cask stablyai/orca/orca` | 5 |
@@ -244,7 +244,7 @@ Score: fit for "many projects, each with an agent, inside a JetBrains IDE" (subj
 
 ## Star history
 
-[![Star History Chart](https://api.star-history.com/svg?repos=seunggabi/intellij-agent-tabs&type=Date)](https://star-history.com/#seunggabi/intellij-agent-tabs&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=seunggabi/jetbrains-agent-tabs&type=Date)](https://star-history.com/#seunggabi/jetbrains-agent-tabs&Date)
 
 ## License
 
