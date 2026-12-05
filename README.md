@@ -49,16 +49,7 @@ For many projects open as tabs, each running an agent in its terminal:
 
 ## Agent status with claude-dashboard (recommended)
 
-If agents run under [`claude-dashboard`](https://github.com/seunggabi/claude-dashboard), the plugin reads its per-session state (tmux `@claude_state`) — no terminal title setup needed. Register its hook in `~/.claude/settings.json`:
-
-```json
-"hooks": {
-  "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "claude-dashboard hook active"}]}],
-  "PostToolUse":      [{"hooks": [{"type": "command", "command": "claude-dashboard hook active"}]}],
-  "Notification":     [{"hooks": [{"type": "command", "command": "claude-dashboard hook waiting"}]}],
-  "Stop":             [{"hooks": [{"type": "command", "command": "claude-dashboard hook idle"}]}]
-}
-```
+If agents run under [`claude-dashboard`](https://github.com/seunggabi/claude-dashboard), the plugin reads its per-session state (tmux `@claude_state`) — no terminal title setup needed. Run `claude-dashboard setup` (it registers its hooks in `~/.claude/settings.json`: `UserPromptSubmit`/`PostToolUse` → active, `PermissionRequest` and `Notification` (`elicitation_dialog`) → waiting, `Stop`/`SessionEnd` → idle).
 
 active → ⏳, waiting → ❓, idle → ✓. Without claude-dashboard, use terminal titles:
 
