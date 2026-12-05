@@ -191,6 +191,7 @@ final class ProjectTabs {
     if (!(ev instanceof KeyEvent k) || k.getID() != KeyEvent.KEY_PRESSED || k.isConsumed()) return false;
     if ((k.getModifiersEx() & (InputEvent.CTRL_DOWN_MASK | InputEvent.META_DOWN_MASK | InputEvent.ALT_DOWN_MASK)) == 0) return false;
     if (!AdvancedSettings.getBoolean("branch.tab.shortcuts")) return false;
+    if (ProjectManager.getInstance().getOpenProjects().length < 2) return false; // one window: Cmd+[ stays Back, Cmd+1 Project
     if (digit(k)) return true;
     for (String id : KeymapManager.getInstance().getActiveKeymap().getActionIds(KeyStroke.getKeyStrokeForEvent(k))) {
       if (!id.startsWith("BranchTab.")) continue;

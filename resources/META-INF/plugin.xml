@@ -75,11 +75,11 @@
     </action>
     <action id="BranchTab.Next" class="seunggabi.ProjectTabActions$Next" text="Next Project Tab">
       <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta RIGHT"/>
-      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta CLOSE_BRACKET"/>
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta CLOSE_BRACKET"/>
     </action>
     <action id="BranchTab.Previous" class="seunggabi.ProjectTabActions$Previous" text="Previous Project Tab">
       <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta LEFT"/>
-      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta OPEN_BRACKET"/>
+      <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta OPEN_BRACKET"/>
     </action>
     <action id="BranchTab.NextFinished" class="seunggabi.ProjectTabActions$NextFinished" text="Go to Next Finished Project Tab"
             description="Next project whose terminal went from ⏳ to ✓ while in the background (●)">
