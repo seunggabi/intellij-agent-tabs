@@ -91,8 +91,14 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
   private static void finished(Project p, State s, String branch) {
     s.unseen = true;
     if (!AdvancedSettings.getBoolean("branch.tab.notify")) return;
-    SystemNotifications.getInstance().notify("Branch Tab Title", "✓ " + p.getName(),
-        branch.isEmpty() ? "Terminal is idle" : alias(branch), () -> ProjectTabs.focus(p));
+    String title = "✓ " + p.getName(), text = branch.isEmpty() ? "Terminal is idle" : alias(branch);
+    SystemNotifications n = SystemNotifications.getInstance();
+    try { // 2025.3 has no click callback: plain notification there
+      n.getClass().getMethod("notify", String.class, String.class, String.class, Runnable.class)
+          .invoke(n, "Branch Tab Title", title, text, (Runnable) () -> ProjectTabs.focus(p));
+    } catch (ReflectiveOperationException e) {
+      n.notify("Branch Tab Title", title, text);
+    }
   }
 
   // Settings → Advanced Settings → Branch Title. Empty, non-matching or invalid regex → full branch name
