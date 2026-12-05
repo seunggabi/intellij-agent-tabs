@@ -13,14 +13,16 @@
       <li>⏳ appears while any terminal tab of the project has a title starting with ⏳ (set it from your shell, see README).</li>
       <li>● and a macOS notification when a background project's terminal goes from ⏳ to ✓ (an agent finished).</li>
       <li>Release-branch projects are moved behind the others in the macOS window tab bar.</li>
-      <li>⌃⌘L: load per tab (open editors, terminals, modules, indexing, IDE heap) and closing editors of idle tabs while their terminals keep running.</li>
+      <li>⌃⌘L or the right Project Tabs tool window: every tab with branch, status, Claude Code model and context, open editors and terminals; /compact a tab’s Claude session (tmux); close editors of idle tabs while their terminals keep running.</li>
       <li>Browser-style tab switching: ⌘1…⌘8, ⌘9 = last, ⌃⌘→ / ⌃⌘← (or ⌃⌘] / ⌃⌘[) = next / previous, ⌃⌘J = next finished (●) tab.</li>
     </ul>
   ]]></description>
   <change-notes><![CDATA[0.2.0 — release-branch tabs sort to the back; ⌘1…⌘9, ⌃⌘] / ⌃⌘[ tab switching; ● and notification when a background terminal finishes.<br>0.1.2 — no internal API: title is set on the project frame.<br>0.1.1 — fix: title kept updating only on the first value on macOS; poller now starts per project.<br>0.1.0 — first release.]]></change-notes>
   <depends>com.intellij.modules.platform</depends>
+  <depends optional="true" config-file="branch-title-terminal.xml">org.jetbrains.plugins.terminal</depends>
   <extensions defaultExtensionNs="com.intellij">
     <postStartupActivity implementation="seunggabi.BranchTitleInfoProvider"/>
+    <toolWindow id="Project Tabs" anchor="right" icon="AllIcons.Actions.ListFiles" factoryClass="seunggabi.ProjectLoad$Factory"/>
     <applicationConfigurable parentId="tools" instance="seunggabi.BranchTabConfigurable" id="seunggabi.branch.tab" displayName="Branch Tab Title"/>
     <advancedSetting id="branch.title.enabled" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.title.load" default="false" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
@@ -34,10 +36,12 @@
     <actionPromoter implementation="seunggabi.ProjectTabActions$Promoter"/>
   </extensions>
   <actions>
-    <action id="BranchTab.Load" class="seunggabi.ProjectLoad$Show" text="Project Tabs Load"
-            description="Open editors, terminals, modules and indexing per project tab; close editors of idle tabs">
+    <action id="BranchTab.Load" class="seunggabi.ProjectLoad$Show" text="Project Tabs Manager"
+            description="Show or hide the Project Tabs tool window">
       <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="ctrl meta L"/>
     </action>
+    <action id="BranchTab.Resort" class="seunggabi.ProjectTabActions$Resort" text="Re-sort Project Tabs"
+            description="Sort tabs now; otherwise they are sorted only when a tab opens, closes or changes between release and active"/>
     <action id="BranchTab.Settings" class="seunggabi.BranchTabConfigurable$Open" text="Branch Tab Title Settings…"/>
     <action id="BranchTab.Tab1" class="seunggabi.ProjectTabActions$Tab1" text="Go to Project Tab 1">
       <keyboard-shortcut keymap="Mac OS X 10.5+" first-keystroke="meta 1"/>

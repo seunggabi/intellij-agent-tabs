@@ -1,0 +1,5 @@
+<idea-plugin>
+  <extensions defaultExtensionNs="org.jetbrains.plugins.terminal">
+    <allowedActionsProvider implementation="seunggabi.TerminalShortcuts"/>
+  </extensions>
+</idea-plugin>

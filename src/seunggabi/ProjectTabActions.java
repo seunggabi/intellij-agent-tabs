@@ -94,6 +94,17 @@ public abstract class ProjectTabActions extends DumbAwareAction {
     }
   }
 
+  /** Sorts now; automatic sorting only runs when tabs or release states change, so hand-dragged order is kept. */
+  public static final class Resort extends DumbAwareAction {
+    @Override public ActionUpdateThread getActionUpdateThread() {
+      return ActionUpdateThread.EDT;
+    }
+
+    @Override public void actionPerformed(AnActionEvent e) {
+      ProjectTabs.resort();
+    }
+  }
+
   /** Cmd+1..9 are also tool window shortcuts: try these first; a disabled one lets the tool window action run. */
   public static final class Promoter implements ActionPromoter {
     @Override public List<AnAction> promote(List<? extends AnAction> actions, DataContext context) {

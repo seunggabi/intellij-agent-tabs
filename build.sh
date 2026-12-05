@@ -4,10 +4,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 IDE="${IDE:-$HOME/Applications/IntelliJ IDEA.app/Contents}"
 [ -d "$IDE" ] || IDE="/Applications/IntelliJ IDEA.app/Contents"
-JAVAC="${JAVAC:-$(/usr/libexec/java_home -v 21+)/bin/javac}"
+# JDK 21+; falls back to the IDE's bundled runtime
+JAVAC="${JAVAC:-$(/usr/libexec/java_home -F -v 21+ 2>/dev/null || true)/bin/javac}"
+[ -x "$JAVAC" ] || JAVAC="$IDE/jbr/Contents/Home/bin/javac"
+export PATH="$(dirname "$JAVAC"):$PATH"
 VERSION=$(sed -n 's:.*<version>\(.*\)</version>.*:\1:p' resources/META-INF/plugin.xml)
 rm -rf out && mkdir -p out/classes dist
-"$JAVAC" --release 21 -nowarn -encoding UTF-8 -cp "$IDE/lib/*" -d out/classes src/seunggabi/*.java
+"$JAVAC" --release 21 -nowarn -encoding UTF-8 -cp "$IDE/lib/*:$IDE/plugins/terminal/lib/*:$IDE/plugins/terminal/lib/modules/*" -d out/classes src/seunggabi/*.java
 cp -R resources/. out/classes/
 JAR="dist/branch-title-${VERSION}.jar"
 (cd out/classes && jar cf "../../$JAR" .)

@@ -89,8 +89,21 @@ final class ProjectTabs {
     return out;
   }
 
+  /** Groups already sorted for their current set of tabs and release states; a hand-dragged order is kept until one changes. */
+  private static Set<String> settled = new HashSet<>();
+  private static boolean force;
+
+  /** Re-sort button / action: sort now even if nothing changed since the last sort. */
+  static void resort() {
+    force = true;
+    sortAll();
+  }
+
   static void sortAll() {
     if (!SystemInfo.isMac || redrawBroken || !AdvancedSettings.getBoolean("branch.tab.sort")) return;
+    boolean now = force;
+    force = false;
+    Set<String> keys = new HashSet<>();
     Pattern release = releasePattern();
     if (release == null) return;
     List<Tab> all = openTabs();
@@ -105,6 +118,10 @@ final class ProjectTabs {
       // Active (non-release) first, then release; by name in each half, or kept in opening/dragged order
       List<Tab> active = new ArrayList<>(), idle = new ArrayList<>();
       for (Tab o : current) (isRelease(o.project(), release) ? idle : active).add(o);
+      String key = String.join(",", names(active.stream().sorted(Comparator.comparing(o -> o.project().getName())).toList()))
+          + "|" + String.join(",", names(idle.stream().sorted(Comparator.comparing(o -> o.project().getName())).toList()));
+      keys.add(key);
+      if (!now && settled.contains(key)) continue;
       if (AdvancedSettings.getBoolean("branch.tab.sort.by.name")) {
         Comparator<Tab> byName = Comparator.comparing(o -> o.project().getName(), String.CASE_INSENSITIVE_ORDER);
         active.sort(byName);
@@ -117,6 +134,7 @@ final class ProjectTabs {
         reorder(t.window(), desired);
       }
     }
+    settled = keys;
   }
 
   private static List<String> names(List<Tab> tabs) {
