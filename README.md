@@ -82,7 +82,7 @@ Compiles against the installed IntelliJ (2025.3+) — no Gradle.
 
 ## Notes
 
-- Tested on IntelliJ IDEA 2025.3 and 2026.3 (macOS, Classic terminal engine). Tab sorting and shortcuts need macOS merged window tabs.
+- Tested on IntelliJ IDEA 2025.3 (title) and 2026.3 (title + tab manager), macOS, Classic terminal engine. Tab sorting and shortcuts need macOS merged window tabs.
 
 ## Star history
 
