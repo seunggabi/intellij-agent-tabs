@@ -153,6 +153,8 @@ public final class BranchTitleInfoProvider implements ProjectActivity {
   static String status(Project p) {
     ToolWindow tw = ToolWindowManager.getInstance(p).getToolWindow("Terminal");
     if (tw == null) return "✓";
+    String dash = ClaudeSessions.dashboardStatus(p.getBasePath()); // claude-dashboard hooks, no terminal title setup needed
+    if (dash != null) return dash;
     String st = "✓"; // ❓ (an agent waits for input) wins over ⏳ (working)
     for (Content c : tw.getContentManager().getContents()) {
       String n = c.getDisplayName();

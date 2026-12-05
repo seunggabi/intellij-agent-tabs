@@ -52,12 +52,15 @@ final class ProjectTabs {
     if (timer != null) return;
     timer = new Timer(1000, e -> sortAll());
     timer.start();
+    java.util.concurrent.ScheduledFuture<?> states = com.intellij.util.concurrency.AppExecutorUtil.getAppScheduledExecutorService()
+        .scheduleWithFixedDelay(ClaudeSessions::refreshStates, 0, 2, java.util.concurrent.TimeUnit.SECONDS);
     // The terminal keeps keystrokes for the shell; take our shortcuts before any component sees them
     IdeEventQueue.getInstance().addPreprocessor(ProjectTabs::shortcut, ApplicationManager.getApplication());
     Disposer.register(ApplicationManager.getApplication(), () -> {
       synchronized (ProjectTabs.class) {
         timer.stop();
         timer = null;
+        states.cancel(false);
       }
     });
   }

@@ -47,6 +47,21 @@ For many projects open as tabs, each running an agent in its terminal:
 - **Agent autostart**: if [`claude-dashboard`](https://github.com/seunggabi/claude-dashboard) is installed (`brew install seunggabi/tap/claude-dashboard`), opening a project runs `claude-dashboard new` in a terminal tab.
 - Every feature can be turned off in Settings → Tools → **Branch Tab Title**.
 
+## Agent status with claude-dashboard (recommended)
+
+If agents run under [`claude-dashboard`](https://github.com/seunggabi/claude-dashboard), the plugin reads its per-session state (tmux `@claude_state`) — no terminal title setup needed. Register its hook in `~/.claude/settings.json`:
+
+```json
+"hooks": {
+  "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "claude-dashboard hook active"}]}],
+  "PostToolUse":      [{"hooks": [{"type": "command", "command": "claude-dashboard hook active"}]}],
+  "Notification":     [{"hooks": [{"type": "command", "command": "claude-dashboard hook waiting"}]}],
+  "Stop":             [{"hooks": [{"type": "command", "command": "claude-dashboard hook idle"}]}]
+}
+```
+
+active → ⏳, waiting → ❓, idle → ✓. Without claude-dashboard, use terminal titles:
+
 ## Terminal status (⏳/✓)
 
 The plugin only reads terminal tab titles, so the shell has to set them.

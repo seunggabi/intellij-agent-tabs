@@ -68,6 +68,44 @@ final class ClaudeSessions {
     return out;
   }
 
+  /** claude-dashboard's per-session state (tmux option @claude_state, set by `claude-dashboard hook`) by session path. */
+  private static volatile java.util.Map<String, String> states = java.util.Map.of();
+
+  /** Re-reads every tmux session's @claude_state; run every 2 s off the EDT. */
+  static void refreshStates() {
+    String tmux = tmux();
+    if (tmux == null) return;
+    try {
+      Process p = new ProcessBuilder(tmux, "list-sessions", "-F", "#{session_path}\t#{@claude_state}").redirectErrorStream(true).start();
+      String text = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+      if (!p.waitFor(3, TimeUnit.SECONDS) || p.exitValue() != 0) { states = java.util.Map.of(); return; }
+      java.util.Map<String, String> m = new java.util.HashMap<>();
+      for (String line : text.split("\n")) {
+        String[] f = line.split("\t", 2);
+        if (f.length == 2 && !f[1].isEmpty()) m.merge(f[0], f[1], (x, y) -> rank(x) >= rank(y) ? x : y);
+      }
+      states = m;
+    } catch (IOException e) {
+      states = java.util.Map.of();
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  private static int rank(String st) {
+    return "waiting".equals(st) ? 2 : "active".equals(st) ? 1 : 0;
+  }
+
+  /** ❓ / ⏳ / ✓ from claude-dashboard for the project, or null when no session of it reports a state. */
+  static String dashboardStatus(String basePath) {
+    if (basePath == null) return null;
+    for (String path : variants(basePath)) {
+      String st = states.get(path);
+      if (st != null) return "waiting".equals(st) ? "❓" : "active".equals(st) ? "⏳" : "✓";
+    }
+    return null;
+  }
+
   static Info info(String basePath, List<String[]> panes) {
     if (basePath == null) return Info.NONE;
     Set<String> paths = variants(basePath);
