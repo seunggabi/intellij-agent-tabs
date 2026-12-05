@@ -31,7 +31,8 @@ Non-matching or invalid regex falls back to the full branch name.
 For many projects open as tabs, each running an agent in its terminal:
 
 - **Sorting**: tabs on a release branch (`^release([/-].*)?$`) move to the back; each group is sorted by name. A tab you drag by hand stays put until tabs open/close or a branch changes between release and not; **Re-sort** sorts now.
-- **● + notification** when a background tab goes ⏳ → ✓.
+- **● + notification** when a background tab goes ⏳ → ✓ (finished) or → ❓ (waiting for your input; needs the `Notification` hook below).
+- **/compact suggestion**: one notification when an idle agent's context passes 150k (Settings → Advanced Settings → Branch Title; 0 = off); the panel marks it ⚠.
 - **Shortcuts** (taken before the terminal; with a single project window only Cmd+T is taken, the others keep their IntelliJ meaning):
 
 | Key | Action |
@@ -70,7 +71,7 @@ set -g set-titles on
 set -g set-titles-string "#T"
 ```
 
-4. Claude Code — its own title does not change while working, so turn it off and set ⏳/✓ from hooks (`~/.claude/settings.json`: `"env": {"CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1"}`, `UserPromptSubmit` → busy, `Stop` → idle). See [`hooks/claude-tab-title.sh`](hooks/claude-tab-title.sh).
+4. Claude Code — its own title does not change while working, so turn it off and set ⏳/❓/✓ from hooks (`~/.claude/settings.json`: `"env": {"CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1"}`, `UserPromptSubmit` and `PostToolUse` → busy, `Notification` → wait (❓: a permission prompt or a question), `Stop` → idle). See [`hooks/claude-tab-title.sh`](hooks/claude-tab-title.sh).
 
 ## Build
 

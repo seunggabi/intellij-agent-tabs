@@ -339,6 +339,8 @@ final class ProjectLoad {
     // "opus-5-5 273k ▣": model, context of the last turn, ▣ when a tmux pane runs it (so /compact can reach it)
     private static String claude(ClaudeSessions.Info c) {
       String s = (ClaudeSessions.shortModel(c.model()) + " " + ClaudeSessions.tokens(c.context())).trim();
+      int k = com.intellij.openapi.options.advanced.AdvancedSettings.getInt("branch.tab.compact.threshold");
+      if (k > 0 && c.context() >= k * 1000L) s += " ⚠"; // past the /compact threshold
       return c.pane().isEmpty() ? s : (s + " ▣").trim();
     }
 

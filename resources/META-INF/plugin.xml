@@ -35,6 +35,7 @@
     <advancedSetting id="branch.tab.sort" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.tab.sort.by.name" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.tab.release.regex" default="^release([/-].*)?$" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
+    <advancedSetting id="branch.tab.compact.threshold" default="150" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <advancedSetting id="branch.tab.notify" default="true" bundle="messages.BranchTitleBundle" groupKey="group.advanced.settings.branch.title"/>
     <actionPromoter implementation="seunggabi.ProjectTabActions$Promoter"/>
   </extensions>
