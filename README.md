@@ -51,7 +51,7 @@ On Windows and Linux every switching key is a keymap action (Settings → Keymap
 - Ctrl+digit, Alt+digit (tool windows), Ctrl+T and Ctrl+Alt+T (Surround With; a new terminal on Ubuntu) are left alone.
 - The keys are taken before the terminal, as on macOS. A key is left to the IDE and the terminal when its action has nothing to do (a single window, no 6th window), when another action in your keymap also uses it, or when Ctrl+Alt types a character (AltGr on Windows, e.g. `[` on a German layout).
 
-Status: the Windows/Linux code paths are covered by unit tests (window order, key mapping, AltGr) and the Plugin Verifier. On a real Windows 11 machine (IntelliJ IDEA 2026.3, two project windows) the plugin loads without errors, both window titles show `✓ <branch>`, the Project Tabs panel lists both windows in order with branch, state, model and tokens, and **Go** brings the selected window to the front. The Ctrl+Alt shortcuts have not been pressed on a real machine yet, and Linux has not been run at all — please open an issue if something does not work.
+Status: the Windows/Linux code paths are covered by unit tests (window order, key mapping, AltGr) and the Plugin Verifier. On a real Windows 11 machine (IntelliJ IDEA 2026.3, two project windows) the plugin loads without errors, both window titles show `✓ <branch>`, the Project Tabs panel lists both windows in order with branch, state, model and tokens, **Go** brings the selected window to the front, and the Ctrl+Alt shortcuts switch between the windows. Linux has not been run yet — please open an issue if something does not work.
 
 ## Tab manager
 
